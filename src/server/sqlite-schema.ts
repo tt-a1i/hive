@@ -37,8 +37,9 @@ import { applySchemaVersion44 } from './sqlite-schema-v44.js'
 import { applySchemaVersion45 } from './sqlite-schema-v45.js'
 import { applySchemaVersion46 } from './sqlite-schema-v46.js'
 import { applySchemaVersion47 } from './sqlite-schema-v47.js'
+import { applySchemaVersion48 } from './sqlite-schema-v48.js'
 
-export const CURRENT_SCHEMA_VERSION = 47
+export const CURRENT_SCHEMA_VERSION = 48
 
 // Idempotent column-add helper. SQLite doesn't have `ALTER TABLE … ADD COLUMN
 // IF NOT EXISTS`, so PRAGMA-check first. Safe to call on every init; required
@@ -521,6 +522,7 @@ export const initializeRuntimeDatabase = (db: Database) => {
   for (const [version, apply] of [
     [46, applySchemaVersion46],
     [47, applySchemaVersion47],
+    [48, applySchemaVersion48],
   ] as const) {
     if (!appliedVersions.has(version)) {
       db.transaction(() => {

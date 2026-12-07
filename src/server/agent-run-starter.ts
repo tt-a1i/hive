@@ -114,7 +114,9 @@ export const createAgentRunStarter =
     // (and never throws) when the trust flag is already set; both leave other
     // CLIs untouched.
     const cwd = startConfig.cwd?.trim() ? startConfig.cwd : workspace.path
-    const commandBrand = normalizeExecutableToken(startConfig.command)
+    const commandBrand = normalizeExecutableToken(
+      startConfig.interactiveCommand ?? startConfig.command
+    )
     if (commandBrand === 'claude') {
       ensureClaudeDirectoryTrusted(cwd)
     } else if (commandBrand === 'codex') {

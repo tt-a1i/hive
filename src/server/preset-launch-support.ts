@@ -80,7 +80,7 @@ const withPresetYoloArgs = (
 
 const getPresetYoloArgs = (preset: BoundPreset | null | undefined) => preset?.yoloArgsTemplate ?? []
 
-const splitShellCommand = (command: string) => {
+export const splitShellCommand = (command: string) => {
   const tokens: string[] = []
   let current = ''
   let quote: '"' | "'" | null = null
