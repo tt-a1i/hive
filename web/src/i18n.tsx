@@ -1,5 +1,8 @@
 import { createContext, type ReactNode, useContext, useMemo, useState } from 'react'
-
+import {
+  type CommandPresetAliasMessageKey,
+  commandPresetAliasMessages,
+} from './settings/command-preset-aliases.i18n.js'
 import { isUiLanguage, UI_LANGUAGE_STORAGE_KEY, type UiLanguage } from './uiLanguage.js'
 
 const enMessages = {
@@ -475,7 +478,6 @@ const enMessages = {
   'settings.heading': 'Settings',
   'settings.notifications': 'Notifications',
   'settings.subtitle': 'Features, webhooks, and remote access.',
-
   'settings.saveError': 'Could not save — check the runtime connection and try again.',
   'settings.tooltip': 'Settings',
   'settings.webhook.description':
@@ -801,9 +803,9 @@ const enMessages = {
   'workspaceList.empty': 'No Workspaces yet',
 } as const
 
-export type TranslationKey = keyof typeof enMessages
+export type TranslationKey = keyof typeof enMessages | CommandPresetAliasMessageKey
 
-const zhMessages: Record<TranslationKey, string> = {
+const zhMessages: Record<keyof typeof enMessages, string> = {
   'addWorker.agentCli': 'Agent CLI',
   'addWorker.agentNotFound': '未找到',
   'addWorker.agentExists': '成员名字已存在',
@@ -1257,7 +1259,6 @@ const zhMessages: Record<TranslationKey, string> = {
   'settings.heading': '设置',
   'settings.notifications': '通知',
   'settings.subtitle': '功能开关、Webhook 和远程访问。',
-
   'settings.saveError': '保存失败 —— 检查 runtime 连接后重试。',
   'settings.tooltip': '设置',
   'settings.webhook.description':
@@ -1575,12 +1576,11 @@ const zhMessages: Record<TranslationKey, string> = {
 }
 
 const messages = {
-  en: enMessages,
-  zh: zhMessages,
+  en: { ...enMessages, ...commandPresetAliasMessages.en },
+  zh: { ...zhMessages, ...commandPresetAliasMessages.zh },
 } satisfies Record<UiLanguage, Record<TranslationKey, string>>
 
 type Translate = (key: TranslationKey, values?: Record<string, string | number>) => string
-
 interface I18nValue {
   language: UiLanguage
   setLanguage: (language: UiLanguage) => void
@@ -1614,7 +1614,7 @@ const writeStoredLanguage = (language: UiLanguage) => {
 const createTranslator =
   (language: UiLanguage): Translate =>
   (key, values = {}) => {
-    const template = messages[language][key] ?? enMessages[key] ?? key
+    const template = messages[language][key] ?? messages.en[key] ?? key
     return template.replace(/\{(\w+)\}/g, (match, name: string) => {
       const value = values[name]
       return value === undefined ? match : String(value)

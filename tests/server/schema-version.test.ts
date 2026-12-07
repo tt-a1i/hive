@@ -144,6 +144,7 @@ describe('schema version', () => {
     expect(commandPresetColumns).toEqual(
       new Set([
         'id',
+        'base_preset_id',
         'display_name',
         'command',
         'args',
@@ -2418,7 +2419,7 @@ describe('schema version', () => {
     expect(db.prepare('SELECT version FROM schema_version WHERE version = ?').get(45)).toEqual({
       version: 45,
     })
-    expect(CURRENT_SCHEMA_VERSION).toBe(47)
+    expect(CURRENT_SCHEMA_VERSION).toBe(48)
 
     db.close()
   })
@@ -2554,8 +2555,33 @@ describe('schema version', () => {
     expect(db.prepare('SELECT version FROM schema_version WHERE version = ?').get(45)).toEqual({
       version: 45,
     })
-    expect(CURRENT_SCHEMA_VERSION).toBe(47)
+    expect(CURRENT_SCHEMA_VERSION).toBe(48)
 
+    db.close()
+  })
+
+  test('migration from v47 adds command_presets.base_preset_id and keeps existing presets', () => {
+    const db = new Database(':memory:')
+    initializeRuntimeDatabase(db)
+    db.prepare('DELETE FROM schema_version WHERE version = 48').run()
+    db.exec('ALTER TABLE command_presets DROP COLUMN base_preset_id')
+    db.prepare(
+      `INSERT INTO command_presets (id, display_name, command, args, env, is_builtin, created_at, updated_at)
+       VALUES ('custom-cli', 'Custom', 'custom-cli', '[]', '{}', 0, 1, 1)`
+    ).run()
+
+    initializeRuntimeDatabase(db)
+
+    expect(tableColumns(db, 'command_presets').has('base_preset_id')).toBe(true)
+    expect(
+      db.prepare('SELECT id, base_preset_id FROM command_presets WHERE id = ?').get('custom-cli')
+    ).toEqual({
+      id: 'custom-cli',
+      base_preset_id: null,
+    })
+    expect(db.prepare('SELECT version FROM schema_version WHERE version = 48').get()).toEqual({
+      version: 48,
+    })
     db.close()
   })
 

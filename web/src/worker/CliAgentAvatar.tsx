@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react'
+import { Terminal } from 'lucide-react'
+import { type ReactNode, useState } from 'react'
 
 import type { WorkerRole } from '../../../src/shared/types.js'
 import { RoleAvatar } from './RoleAvatar.js'
@@ -24,6 +25,7 @@ type CliAgentAvatarProps = {
 type CliAgentLogoProps = {
   commandPresetId?: string | undefined
   fallback?: ReactNode
+  isAlias?: boolean
   size?: number
   testId?: string
 }
@@ -64,17 +66,21 @@ const getKnownLogo = (commandPresetId: string | undefined): LogoSpec | null =>
 export const CliAgentLogo = ({
   commandPresetId,
   fallback = null,
+  isAlias = false,
   size = 20,
   testId = 'cli-agent-logo',
 }: CliAgentLogoProps) => {
   const logo = getKnownLogo(commandPresetId)
-  if (!logo) return fallback
+  const [failedSrc, setFailedSrc] = useState<string | null>(null)
+  if (!logo || failedSrc === logo.src) return fallback
   const innerSize = Math.round(size * 0.78)
+  const badgeSize = Math.max(8, Math.round(size * 0.42))
   return (
     <span
       data-testid={testId}
       data-command-preset={commandPresetId}
-      className="inline-flex shrink-0 items-center justify-center overflow-hidden rounded"
+      data-alias={isAlias || undefined}
+      className="relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded"
       aria-hidden
       style={{
         width: `${size}px`,
@@ -89,8 +95,26 @@ export const CliAgentLogo = ({
         decoding="sync"
         width={innerSize}
         height={innerSize}
+        onError={() => setFailedSrc(logo.src)}
         style={{ width: `${innerSize}px`, height: `${innerSize}px`, objectFit: 'contain' }}
       />
+      {isAlias ? (
+        <span
+          data-testid="cli-alias-badge"
+          className="absolute right-0 bottom-0 flex items-center justify-center rounded-tl-[4px] border-t border-l bg-1 text-accent"
+          style={{
+            width: `${badgeSize}px`,
+            height: `${badgeSize}px`,
+            borderColor: 'color-mix(in oklab, var(--text-primary) 18%, transparent)',
+          }}
+        >
+          <Terminal
+            size={Math.max(6, Math.round(badgeSize * 0.72))}
+            strokeWidth={2.5}
+            aria-hidden
+          />
+        </span>
+      ) : null}
     </span>
   )
 }

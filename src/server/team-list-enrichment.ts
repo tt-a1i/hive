@@ -48,7 +48,10 @@ export const resolveCommandPresetId = (
   const config = store.peekAgentLaunchConfig(workspaceId, workerId)
   if (!config) return null
   if (config.presetAugmentationDisabled) return null
-  if (config.commandPresetId) return config.commandPresetId
+  if (config.commandPresetId) {
+    const preset = store.settings.getCommandPreset(config.commandPresetId)
+    return preset?.basePresetId ?? config.commandPresetId
+  }
   const implicitBuiltin = getBuiltinCommandPresetByCommand(config.command)
   const implicit = store.settings.getCommandPreset(implicitBuiltin?.id ?? config.command)
   if (!implicit || implicit.command !== config.command) return null

@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto'
-import { ConflictError } from './http-errors.js'
+import { BadRequestError, ConflictError } from './http-errors.js'
 import { parseSessionIdCapture, type SessionIdCaptureConfig } from './session-capture.js'
 import type { Database } from './sqlite.js'
 
 export interface CommandPresetRecord {
   id: string
+  basePresetId?: string | null
   displayName: string
   command: string
   args: string[]
@@ -16,6 +17,8 @@ export interface CommandPresetRecord {
 }
 
 export interface CommandPresetInput {
+  id?: string | undefined
+  basePresetId?: string | null
   displayName: string
   command: string
   args: string[]
@@ -56,6 +59,7 @@ const serializeYolo = (value: string[] | null) => (value ? JSON.stringify(value)
 
 const toRecord = (row: {
   id: string
+  base_preset_id: string | null
   display_name: string
   command: string
   args: string
@@ -66,6 +70,7 @@ const toRecord = (row: {
   is_builtin: number
 }): CommandPresetRecord => ({
   id: row.id,
+  basePresetId: row.base_preset_id,
   displayName: row.display_name,
   command: row.command,
   args: parseStringArray(row.args),
@@ -76,37 +81,62 @@ const toRecord = (row: {
   isBuiltin: row.is_builtin === 1,
 })
 
+const SELECT_COLUMNS =
+  'id, base_preset_id, display_name, command, args, env, resume_args_template, session_id_capture, yolo_args_template, is_builtin'
+
+const resolveBasePresetId = (
+  presets: CommandPresetRecord[],
+  presetId: string,
+  basePresetId: string | null
+): string | null => {
+  if (!basePresetId) return null
+  const base = presets.find((preset) => preset.id === basePresetId)
+  if (!base || base.id === presetId || base.basePresetId) {
+    throw new BadRequestError(`Invalid base command preset: ${basePresetId}`)
+  }
+  return base.id
+}
+
 export const createCommandPresetStore = (db: Database) => {
   const get = (id: string) => {
-    const row = db
-      .prepare(
-        `SELECT id, display_name, command, args, env, resume_args_template, session_id_capture, yolo_args_template, is_builtin
-         FROM command_presets WHERE id = ?`
-      )
-      .get(id)
+    const row = db.prepare(`SELECT ${SELECT_COLUMNS} FROM command_presets WHERE id = ?`).get(id)
     return row ? toRecord(row as Parameters<typeof toRecord>[0]) : undefined
   }
 
-  const list = () => {
-    return db
+  const list = () =>
+    db
       .prepare(
-        `SELECT id, display_name, command, args, env, resume_args_template, session_id_capture, yolo_args_template, is_builtin
-         FROM command_presets ORDER BY is_builtin DESC, created_at ASC`
+        `SELECT ${SELECT_COLUMNS} FROM command_presets ORDER BY is_builtin DESC, created_at ASC`
       )
       .all()
       .map((row) => toRecord(row as Parameters<typeof toRecord>[0]))
-  }
 
   const create = (input: CommandPresetInput) => {
-    const record = { id: randomUUID(), ...input, isBuiltin: false }
+    const id = input.id ?? randomUUID()
+    if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/u.test(id)) {
+      throw new BadRequestError(
+        'Preset id must start with a letter or digit and use only letters, digits, _ or -'
+      )
+    }
+    const presets = list()
+    if (presets.some((preset) => preset.id.toLowerCase() === id.toLowerCase())) {
+      throw new ConflictError(`Command preset already exists: ${id}`)
+    }
+    const record = {
+      ...input,
+      id,
+      basePresetId: resolveBasePresetId(presets, id, input.basePresetId ?? null),
+      isBuiltin: false,
+    }
     const now = Date.now()
     db.prepare(
       `INSERT INTO command_presets (
-         id, display_name, command, args, env, resume_args_template, session_id_capture,
+         id, base_preset_id, display_name, command, args, env, resume_args_template, session_id_capture,
          yolo_args_template, is_builtin, created_at, updated_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`
     ).run(
       record.id,
+      record.basePresetId,
       record.displayName,
       record.command,
       serializeArgs(record.args),
@@ -121,15 +151,18 @@ export const createCommandPresetStore = (db: Database) => {
   }
 
   const update = (id: string, input: CommandPresetInput) => {
-    const current = list().find((preset) => preset.id === id)
+    const presets = list()
+    const current = presets.find((preset) => preset.id === id)
     if (!current) throw new Error(`Command preset not found: ${id}`)
     if (current.isBuiltin) throw new ConflictError(`Builtin command preset is read-only: ${id}`)
+    const basePresetId = resolveBasePresetId(presets, id, input.basePresetId ?? null)
     db.prepare(
       `UPDATE command_presets
-       SET display_name = ?, command = ?, args = ?, env = ?, resume_args_template = ?,
+       SET base_preset_id = ?, display_name = ?, command = ?, args = ?, env = ?, resume_args_template = ?,
            session_id_capture = ?, yolo_args_template = ?, updated_at = ?
        WHERE id = ?`
     ).run(
+      basePresetId,
       input.displayName,
       input.command,
       serializeArgs(input.args),
@@ -140,13 +173,17 @@ export const createCommandPresetStore = (db: Database) => {
       Date.now(),
       id
     )
-    return { ...current, ...input }
+    return { ...current, ...input, id, basePresetId }
   }
 
   const remove = (id: string) => {
-    const current = list().find((preset) => preset.id === id)
+    const presets = list()
+    const current = presets.find((preset) => preset.id === id)
     if (!current) throw new Error(`Command preset not found: ${id}`)
     if (current.isBuiltin) throw new ConflictError(`Builtin command preset is read-only: ${id}`)
+    if (presets.some((preset) => preset.basePresetId === id)) {
+      throw new ConflictError(`Command preset is used by an alias: ${id}`)
+    }
     db.prepare('DELETE FROM command_presets WHERE id = ?').run(id)
   }
 

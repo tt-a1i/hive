@@ -70,7 +70,7 @@ export const buildSpawnPathEnvEntry = (
 
 type LaunchPreset = Pick<
   CommandPresetRecord,
-  'resumeArgsTemplate' | 'sessionIdCapture' | 'yoloArgsTemplate'
+  'basePresetId' | 'resumeArgsTemplate' | 'sessionIdCapture' | 'yoloArgsTemplate'
 >
 
 const resolveLaunchPreset = (
@@ -85,6 +85,7 @@ const resolveLaunchPreset = (
   if (!implicitPreset || implicitPreset.command !== config.command) return undefined
 
   return {
+    basePresetId: null,
     resumeArgsTemplate: null,
     sessionIdCapture: null,
     yoloArgsTemplate: implicitPreset.yoloArgsTemplate,
@@ -114,15 +115,23 @@ export const buildAgentRunBootstrap = (
 ) => {
   const cwd = config.cwd?.trim() ? config.cwd : workspace.path
   const preset = resolveLaunchPreset(config, getCommandPreset)
+  const base = preset?.basePresetId ? getCommandPreset(preset.basePresetId) : undefined
   const discriminator = createSessionCaptureDiscriminator(workspace, agent)
-  const startConfig = withPresetResumeArgs(
-    config,
-    preset,
+  const resolved = withPresetResumeArgs(
+    base ? { ...config, args: base.args } : config,
+    base ?? preset,
     sessionStore.getLastSessionId(workspace.id, agentId),
     cwd,
     discriminator,
     () => sessionStore.clearLastSessionId(workspace.id, agentId)
   )
+  const startConfig = base
+    ? {
+        ...resolved,
+        args: [...(config.args ?? []), ...(resolved.args ?? [])],
+        interactiveCommand: config.interactiveCommand ?? base.command,
+      }
+    : resolved
   const sessionCaptureSnapshot = startConfig.resumedSessionId
     ? undefined
     : snapshotSessionIdsForCapture(cwd, startConfig.sessionIdCapture, discriminator)

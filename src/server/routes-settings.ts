@@ -1,5 +1,6 @@
 import { isCommandAvailableOnPath } from './agent-command-resolver.js'
 import { BadRequestError, ForbiddenError } from './http-errors.js'
+import { splitShellCommand } from './preset-launch-support.js'
 import {
   isRemoteConfigKey,
   REMOTE_DAEMON_TOKEN_KEY,
@@ -23,6 +24,8 @@ import {
 } from './workflow-feature.js'
 
 type CommandPresetBody = {
+  id: string
+  base_preset_id: string | null
   display_name: string
   command: string
   args: string[]
@@ -45,6 +48,7 @@ const ROLE_TEMPLATE_TYPES = new Set(['orchestrator', 'coder', 'reviewer', 'teste
 
 const serializeCommandPreset = (preset: {
   id: string
+  basePresetId?: string | null
   displayName: string
   command: string
   args: string[]
@@ -58,6 +62,7 @@ const serializeCommandPreset = (preset: {
 
   return {
     id: preset.id,
+    base_preset_id: preset.basePresetId ?? null,
     display_name: preset.displayName,
     command: preset.command,
     args: preset.args,
@@ -94,10 +99,17 @@ const readCommandPresetBody = async (
   request: Parameters<RouteDefinition['handler']>[0]['request']
 ) => {
   const body = await readJsonBody<Partial<CommandPresetBody>>(request)
+  const tokens =
+    body.base_preset_id && body.args === undefined ? splitShellCommand(body.command ?? '') : []
+  if (body.base_preset_id && body.args === undefined && !tokens[0]) {
+    throw new BadRequestError('Alias command must not be empty')
+  }
   return {
-    displayName: body.display_name ?? '',
-    command: body.command ?? '',
-    args: body.args ?? [],
+    id: body.id,
+    basePresetId: body.base_preset_id ?? null,
+    displayName: body.display_name ?? body.id ?? '',
+    command: tokens[0] ?? body.command ?? '',
+    args: body.args ?? tokens.slice(1),
     env: body.env ?? {},
     resumeArgsTemplate: body.resume_args_template ?? null,
     sessionIdCapture: body.session_id_capture ?? null,
