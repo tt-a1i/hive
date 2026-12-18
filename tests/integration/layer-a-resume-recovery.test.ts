@@ -136,6 +136,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 
 const args = process.argv.slice(2)
+if (args.includes('--help')) process.exit(0)
 const sessionIndex = args.indexOf('--session-id-test')
 const sessionId = sessionIndex >= 0 ? args[sessionIndex + 1] : '019dc277-0e8e-75c1-9794-94929426288e'
 const codexHome = process.env.CODEX_HOME ?? join(homedir(), '.codex')

@@ -11,9 +11,13 @@ afterEach(() => vi.unstubAllEnvs())
 // A real executable receiver, not Codex itself: proves HTTP -> SQLite launch
 // configuration -> real PTY argv/env delivery, not Codex's shell policy semantics.
 test.each([
-  false,
-  true,
-])('real launch delivers opt-in policy only when enabled=%s', async (enabled) => {
+  { enabled: false, noDaemon: false },
+  { enabled: false, noDaemon: true },
+  { enabled: true, noDaemon: true },
+])('real launch delivers opt-in policy only when enabled=$enabled (no-daemon help=$noDaemon)', async ({
+  enabled,
+  noDaemon,
+}) => {
   const root = mkdtempSync(join(tmpdir(), 'hive-codex-env-'))
   const workspacePath = join(root, 'workspace')
   mkdirSync(workspacePath)
@@ -27,6 +31,10 @@ test.each([
     script,
     `
 const args = process.argv.slice(2);
+if (args.includes('--help')) {
+  process.stdout.write(${JSON.stringify(noDaemon ? 'Options:\n      --no-daemon\n' : 'Options:\n  -m, --model <MODEL>\n')});
+  process.exit(0);
+}
 const prefix = 'shell_environment_policy.include_only=';
 const policy = args.find(a => a.startsWith(prefix));
 const keys = policy ? JSON.parse(policy.slice(prefix.length)) : [];
@@ -36,6 +44,7 @@ emit('POLICY', args.includes('shell_environment_policy.inherit="all"') && args.i
 emit('ENV_PRESENT', required.every(k => Boolean(process.env[k])));
 emit('TOKEN_IN_ARGV', args.some(a => a.includes(process.env.HIVE_AGENT_TOKEN)));
 emit('RESUME', args.includes('resume') && args.includes('fixture-session'));
+emit('NO_DAEMON', args.filter(a => a === '--no-daemon').length + ':' + (args[0] === '--no-daemon'));
 process.stdout.write('SESSION_ID:fixture-session\\r\\n');
 const { spawnSync } = require('node:child_process');
 const team = spawnSync(process.execPath, ['--import', 'tsx', ${JSON.stringify(resolve('bin/team'))}, 'list'], {
@@ -139,6 +148,7 @@ process.stdin.resume();
       expect(output).toContain('ENV_PRESENT=true')
       expect(output).toContain('TOKEN_IN_ARGV=false')
       expect(output).toContain(`RESUME=${resumed}`)
+      expect(output).toContain(noDaemon ? 'NO_DAEMON=1:true' : 'NO_DAEMON=0:false')
       expect(output).toContain('TEAM_EXIT=0')
       if (!resumed) {
         await expect
