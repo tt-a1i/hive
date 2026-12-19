@@ -19,6 +19,7 @@ test('stopping during startup terminates the actual child without a late dispatc
   writeFileSync(
     join(binDir, 'codex-workflow-fake.js'),
     [
+      "if (process.argv.includes('--help')) process.exit(0)",
       `require('node:fs').writeFileSync(${JSON.stringify(pidFile)}, String(process.pid))`,
       'process.stdin.setRawMode?.(true)',
       'process.stdin.resume()',

@@ -20,6 +20,7 @@ import {
 } from './agent-startup-instructions.js'
 import type { AgentTokenRegistry } from './agent-tokens.js'
 import { ensureClaudeDirectoryTrusted } from './claude-trust-store.js'
+import { codexDaemonIsolationArgs } from './codex-daemon-isolation.js'
 import { codexTeamEnvironmentArgs } from './codex-team-environment.js'
 import { ensureCodexDirectoryTrusted } from './codex-trust-store.js'
 import type { CommandPresetRecord } from './command-preset-store.js'
@@ -160,10 +161,14 @@ export const createAgentRunStarter =
     )
     let run: Awaited<ReturnType<AgentManager['startAgent']>>
     try {
-      run = await agentManager.startAgent({
-        ...startInput,
-        args: [...codexTeamEnvironmentArgs(commandBrand, startConfig.args), ...nativeArgs],
-      })
+      const launchArgs = await codexDaemonIsolationArgs(
+        commandBrand,
+        startConfig.command,
+        codexTeamEnvironmentArgs(commandBrand, startConfig.args),
+        cwd,
+        startEnv
+      )
+      run = await agentManager.startAgent({ ...startInput, args: [...launchArgs, ...nativeArgs] })
     } catch (error) {
       tokenRegistry.revokeIfMatches(agentId, token)
       throw error
