@@ -8,6 +8,7 @@ export const writePassiveWorkflowCli = (binDir: string, name: string) => {
     scriptPath,
     [
       inboxReaderCommonJsSource,
+      "if (process.argv.includes('--help')) process.exit(0)",
       "process.stdin.setEncoding('utf8')",
       'if (process.stdin.isTTY && process.stdin.setRawMode) process.stdin.setRawMode(true)',
       "const PASTE_OPEN = '\\u001b[200~'",
