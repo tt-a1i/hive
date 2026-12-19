@@ -1,12 +1,13 @@
 import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, test } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
 import { codexDaemonIsolationArgs } from '../../src/server/codex-daemon-isolation.js'
 import { removeTestPath } from '../helpers/fs-cleanup.js'
 
 const roots: string[] = []
 afterEach(() => {
+  vi.restoreAllMocks()
   for (const root of roots.splice(0)) removeTestPath(root)
 })
 
@@ -85,12 +86,22 @@ test.each([
   { label: 'old help without the flag', help: OLD_HELP, exitCode: 0 },
   { label: 'failing --help', help: NEW_HELP, exitCode: 2 },
 ])('older Codex keeps its launch args ($label)', async ({ help, exitCode }) => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
   const cli = createFakeCli('codex', help, exitCode)
   const args = ['resume', 'session-1']
   await expect(
     codexDaemonIsolationArgs('codex', 'codex', args, cli.root, cli.env)
   ).resolves.toEqual(args)
   expect(cli.invocations()).toEqual([['--help']])
+  if (exitCode === 0) {
+    expect(warn).not.toHaveBeenCalled()
+  } else {
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('--no-daemon'))
+    writeFileSync(join(cli.root, 'cli.cjs'), `process.stdout.write(${JSON.stringify(NEW_HELP)})`)
+    await expect(
+      codexDaemonIsolationArgs('codex', 'codex', args, cli.root, cli.env)
+    ).resolves.toEqual(['--no-daemon', ...args])
+  }
 })
 
 test('a Codex upgrade at the same path is detected after a cached old answer', async () => {
@@ -136,6 +147,7 @@ test('a missing Codex executable leaves args for the PTY launch to report', asyn
 })
 
 test('a hanging --help probe times out, terminates its process tree, and leaves args unchanged', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
   const root = mkdtempSync(join(tmpdir(), 'hive-codex-daemon-hang-'))
   roots.push(root)
   const script = join(root, 'hang.cjs')
@@ -151,4 +163,5 @@ test('a hanging --help probe times out, terminates its process tree, and leaves 
   await expect(
     codexDaemonIsolationArgs('codex', 'codex', ['resume', 's1'], root, { PATH: root }, 250)
   ).resolves.toEqual(['resume', 's1'])
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining('--no-daemon'))
 })

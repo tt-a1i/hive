@@ -144,7 +144,12 @@ const supportsNoDaemon = async (
   if (cached !== undefined) return cached
   const help = await readHelp(path, cwd, env, timeoutMs)
   // Unknown (failed/timed-out probe) is not cached; the next start retries.
-  if (help === null) return false
+  if (help === null) {
+    console.warn(
+      '[hive] Codex help probe failed or timed out. Starting without --no-daemon, so team commands may use a shared daemon. Hive will retry the probe on the next start.'
+    )
+    return false
+  }
   const supported = NO_DAEMON_HELP.test(help)
   supportCache.set(key, supported)
   return supported
