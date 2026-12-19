@@ -161,7 +161,35 @@ test('a hanging --help probe times out, terminates its process tree, and leaves 
   )
   if (process.platform !== 'win32') chmodSync(command, 0o755)
   await expect(
-    codexDaemonIsolationArgs('codex', 'codex', ['resume', 's1'], root, { PATH: root }, 250)
+    codexDaemonIsolationArgs(
+      'codex',
+      'codex',
+      ['resume', 's1'],
+      root,
+      { PATH: root },
+      { timeoutMs: 250 }
+    )
   ).resolves.toEqual(['resume', 's1'])
   expect(warn).toHaveBeenCalledWith(expect.stringContaining('--no-daemon'))
+})
+
+test('a shared wrapper probes each prefix separately and inserts the flag before Codex resume', async () => {
+  const cli = createFakeCli('runner', OLD_HELP)
+  writeFileSync(
+    join(cli.root, 'cli.cjs'),
+    `process.stdout.write(process.argv.slice(2).join(' ') === 'corp codex --help' ? '--no-daemon' : '--help')`
+  )
+  const resume = ['resume', 'session-1']
+  const launch = (prefix: string[]) =>
+    codexDaemonIsolationArgs('codex', cli.command, [...prefix, ...resume], cli.root, cli.env, {
+      prefix,
+    })
+  await expect(launch(['legacy'])).resolves.toEqual(['legacy', ...resume])
+  await expect(launch(['corp', 'codex'])).resolves.toEqual([
+    'corp',
+    'codex',
+    '--no-daemon',
+    ...resume,
+  ])
+  await expect(launch(['legacy'])).resolves.toEqual(['legacy', ...resume])
 })

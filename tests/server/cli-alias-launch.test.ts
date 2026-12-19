@@ -27,6 +27,11 @@ test('native CLI and multiple named aliases coexist and launch real PTYs indepen
     writeFileSync(
       scriptPath,
       `const { appendFileSync } = require('node:fs')
+if (process.argv.includes('--help')) {
+  const wrapped = ${JSON.stringify(name)} === 'recode' && process.argv.slice(2).join(' ') === 'codex --help'
+  process.stdout.write(wrapped ? 'Options: --no-daemon' : 'Options: --help')
+  process.exit(0)
+}
 appendFileSync(${JSON.stringify(argvLog)}, JSON.stringify({
   executable: ${JSON.stringify(name)},
   agentId: process.env.HIVE_AGENT_ID,
@@ -35,12 +40,18 @@ appendFileSync(${JSON.stringify(argvLog)}, JSON.stringify({
 process.stdout.write('❯\\r\\n')
 if (process.stdin.isTTY) process.stdin.setRawMode(true)
 let pending = ''
+let receivedDispatch = false
 process.stdin.on('data', chunk => {
   pending += chunk.toString('utf8')
   const end = pending.indexOf('\\x1b[201~')
   if (end !== -1) {
+    receivedDispatch = pending.slice(0, end).includes('ALIAS_DISPATCH_PROBE')
     pending = pending.slice(end + 6)
     process.stdout.write('\\r\\n[Pasted text #1 +1 lines]\\r\\n❯\\r\\n')
+  }
+  if (receivedDispatch && /[\\r\\n]/.test(pending)) {
+    process.stdout.write('ALIAS_DISPATCH_SUBMITTED\\r\\n')
+    receivedDispatch = false
   }
 })
 process.stdin.resume()
@@ -175,7 +186,7 @@ process.stdin.resume()
         from_agent_id: orchestratorId,
         token,
         to: 'Reviewer',
-        text: 'ping',
+        text: 'ALIAS_DISPATCH_PROBE',
       }),
     })
     expect(sendResponse.status).toBe(202)
@@ -190,6 +201,36 @@ process.stdin.resume()
       )
       .toBe(true)
 
+    await expect
+      .poll(() => hive.store.getActiveRunByAgentId(workspace.id, spawned.worker_id)?.output, {
+        timeout: 5000,
+      })
+      .toContain('ALIAS_DISPATCH_SUBMITTED')
+    for (const id of [worker.id, spawned.worker_id]) {
+      expect(
+        hive.store.listTerminalRuns(workspace.id).find((run) => run.agent_id === id)
+          ?.terminal_input_profile
+      ).toBe('codex')
+    }
+
+    const review = await fetch(`${base}/api/team/review`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        project_id: workspace.id,
+        from_agent_id: orchestratorId,
+        token,
+        cli: 'recode-codex',
+        model: 'review-model',
+        focus: 'CLI arguments',
+        name: 'Inspector',
+      }),
+    })
+    expect(review.status).toBe(201)
+    const reviewer = hive.store
+      .listWorkers(workspace.id)
+      .find((member) => member.name === 'Inspector')
+    if (!reviewer) throw new Error('Expected the alias reviewer to be created')
     const byAgent = new Map(entries().map((entry) => [entry.agentId, entry]))
     expect(byAgent.get(orchestratorId)).toMatchObject({
       executable: 'codex',
@@ -197,7 +238,17 @@ process.stdin.resume()
     })
     expect(byAgent.get(worker.id)).toMatchObject({
       executable: 'recode',
-      args: ['codex', '--dangerously-bypass-approvals-and-sandbox'],
+      args: ['codex', '--no-daemon', '--dangerously-bypass-approvals-and-sandbox'],
+    })
+    expect(byAgent.get(reviewer.id)).toMatchObject({
+      executable: 'recode',
+      args: [
+        'codex',
+        '--no-daemon',
+        '--dangerously-bypass-approvals-and-sandbox',
+        '--model',
+        'review-model',
+      ],
     })
     expect(byAgent.get(spawned.worker_id)).toMatchObject({
       executable: 'mycodex',

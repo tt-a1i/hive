@@ -1,4 +1,6 @@
 import type { AgentLaunchConfigInput } from './agent-run-store.js'
+import { getBuiltinCommandPreset } from './command-preset-defaults.js'
+import type { CommandPresetRecord } from './command-preset-store.js'
 
 export interface AgentLaunchConfigRow {
   agentId: string
@@ -12,7 +14,21 @@ interface AgentLaunchCacheStore {
   saveLaunchConfig: (workspaceId: string, agentId: string, input: AgentLaunchConfigInput) => void
 }
 
-export const createAgentLaunchCache = (store: AgentLaunchCacheStore) => {
+export const createAgentLaunchCache = (
+  store: AgentLaunchCacheStore,
+  getCommandPreset: (
+    id: string
+  ) => Pick<CommandPresetRecord, 'command' | 'basePresetId'> | undefined
+) => {
+  // Dispatch and terminal input use the cached config, not the transient
+  // bootstrap config. Keep the wrapper executable and the inner TUI distinct.
+  const withAliasCommand = (config: AgentLaunchConfigInput) => {
+    const id = config.commandPresetId
+    if (!id || config.presetAugmentationDisabled || getBuiltinCommandPreset(id)) return config
+    const baseId = getCommandPreset(id)?.basePresetId
+    const command = baseId && getCommandPreset(baseId)?.command
+    return command ? { ...config, interactiveCommand: command } : config
+  }
   const launchConfigs = new Map<string, AgentLaunchConfigInput>()
   const workspaceByAgentId = new Map<string, string>()
   const missingLaunchConfigs = new Set<string>()
@@ -21,7 +37,7 @@ export const createAgentLaunchCache = (store: AgentLaunchCacheStore) => {
     launchConfigs.clear()
     workspaceByAgentId.clear()
     for (const row of store.listLaunchConfigs()) {
-      launchConfigs.set(cacheKey(row.workspaceId, row.agentId), row.config)
+      launchConfigs.set(cacheKey(row.workspaceId, row.agentId), withAliasCommand(row.config))
       workspaceByAgentId.set(row.agentId, row.workspaceId)
     }
   }
@@ -69,7 +85,7 @@ export const createAgentLaunchCache = (store: AgentLaunchCacheStore) => {
       }
       store.saveLaunchConfig(workspaceId, agentId, normalized)
       const key = cacheKey(workspaceId, agentId)
-      launchConfigs.set(key, normalized)
+      launchConfigs.set(key, withAliasCommand(normalized))
       missingLaunchConfigs.delete(key)
       workspaceByAgentId.set(agentId, workspaceId)
     },

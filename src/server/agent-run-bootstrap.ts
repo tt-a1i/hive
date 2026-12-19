@@ -70,7 +70,7 @@ export const buildSpawnPathEnvEntry = (
 
 type LaunchPreset = Pick<
   CommandPresetRecord,
-  'basePresetId' | 'resumeArgsTemplate' | 'sessionIdCapture' | 'yoloArgsTemplate'
+  'args' | 'basePresetId' | 'resumeArgsTemplate' | 'sessionIdCapture' | 'yoloArgsTemplate'
 >
 
 const resolveLaunchPreset = (
@@ -85,6 +85,7 @@ const resolveLaunchPreset = (
   if (!implicitPreset || implicitPreset.command !== config.command) return undefined
 
   return {
+    args: implicitPreset.args,
     basePresetId: null,
     resumeArgsTemplate: null,
     sessionIdCapture: null,
@@ -116,22 +117,33 @@ export const buildAgentRunBootstrap = (
   const cwd = config.cwd?.trim() ? config.cwd : workspace.path
   const preset = resolveLaunchPreset(config, getCommandPreset)
   const base = preset?.basePresetId ? getCommandPreset(preset.basePresetId) : undefined
+  // Only the alias's saved prefix belongs to the wrapper. Extra arguments
+  // such as team review --model belong to the CLI behind it.
+  const aliasPrefix = base ? preset?.args : undefined
   const discriminator = createSessionCaptureDiscriminator(workspace, agent)
   const resolved = withPresetResumeArgs(
-    base ? { ...config, args: base.args } : config,
+    base && aliasPrefix
+      ? {
+          ...config,
+          command: base.command,
+          args: [...base.args, ...(config.args ?? []).slice(aliasPrefix.length)],
+        }
+      : config,
     base ?? preset,
     sessionStore.getLastSessionId(workspace.id, agentId),
     cwd,
     discriminator,
     () => sessionStore.clearLastSessionId(workspace.id, agentId)
   )
-  const startConfig = base
-    ? {
-        ...resolved,
-        args: [...(config.args ?? []), ...(resolved.args ?? [])],
-        interactiveCommand: config.interactiveCommand ?? base.command,
-      }
-    : resolved
+  const startConfig =
+    base && aliasPrefix
+      ? {
+          ...resolved,
+          command: config.command,
+          args: [...aliasPrefix, ...(resolved.args ?? [])],
+          interactiveCommand: config.interactiveCommand ?? base.command,
+        }
+      : resolved
   const sessionCaptureSnapshot = startConfig.resumedSessionId
     ? undefined
     : snapshotSessionIdsForCapture(cwd, startConfig.sessionIdCapture, discriminator)
@@ -145,6 +157,7 @@ export const buildAgentRunBootstrap = (
       ? getCodexHome(codexCapture?.pattern, process.platform, cwd)
       : undefined
   return {
+    aliasPrefix,
     sessionCaptureDiscriminator: discriminator,
     sessionCaptureSnapshot,
     startConfig,

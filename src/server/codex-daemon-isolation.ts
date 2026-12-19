@@ -14,8 +14,8 @@ const MAX_HELP_BYTES = 1024 * 1024
 const PROBE_TIMEOUT_MS = 2000
 const KILL_FALLBACK_MS = 500
 
-// Keyed by resolved executable path plus mtime/size, so an in-place Codex
-// upgrade or downgrade invalidates the cached answer.
+// A single wrapper can route different prefixes to different Codex versions.
+// Also invalidate the cached answer when the executable changes in place.
 const supportCache = new Map<string, boolean>()
 
 const isWindowsBatchFile = (path: string) => /^\.(cmd|bat)$/iu.test(extname(path))
@@ -73,7 +73,13 @@ const terminateProbeTree = (child: ChildProcess, done: () => void) => {
   done()
 }
 
-const readHelp = (path: string, cwd: string, env: NodeJS.ProcessEnv, timeoutMs: number) =>
+const readHelp = (
+  path: string,
+  cwd: string,
+  env: NodeJS.ProcessEnv,
+  timeoutMs: number,
+  prefix: readonly string[]
+) =>
   new Promise<string | null>((resolve) => {
     let settled = false
     let timedOut = false
@@ -94,14 +100,15 @@ const readHelp = (path: string, cwd: string, env: NodeJS.ProcessEnv, timeoutMs: 
     }
     // Modern Node rejects direct .cmd spawns (CVE-2024-27980); route npm shims
     // through cmd's `call`, matching how Hive launches them in the PTY.
+    const helpArgs = [...prefix, '--help']
     const child =
       process.platform === 'win32' && isWindowsBatchFile(path)
         ? spawn(
             env.ComSpec ?? env.COMSPEC ?? 'cmd.exe',
-            ['/d', '/s', '/c', `"${buildCmdCallCommand(path, ['--help'])}"`],
+            ['/d', '/s', '/c', `"${buildCmdCallCommand(path, helpArgs)}"`],
             { ...baseOptions, windowsVerbatimArguments: true }
           )
-        : spawn(path, ['--help'], baseOptions)
+        : spawn(path, helpArgs, baseOptions)
 
     child.stdout?.on('data', (chunk: Buffer) => {
       if (bytes >= MAX_HELP_BYTES) return
@@ -128,21 +135,22 @@ const supportsNoDaemon = async (
   command: string,
   cwd: string,
   env: NodeJS.ProcessEnv,
-  timeoutMs: number
+  timeoutMs: number,
+  prefix: readonly string[]
 ) => {
   let path: string
   let key: string
   try {
     path = resolveCommandPath(command, cwd, env)
     const stat = statSync(path)
-    key = `${path}\0${stat.mtimeMs}\0${stat.size}`
+    key = `${path}\0${stat.mtimeMs}\0${stat.size}\0${JSON.stringify(prefix)}`
   } catch {
     // Missing executable: let the PTY launch report the real startup error.
     return false
   }
   const cached = supportCache.get(key)
   if (cached !== undefined) return cached
-  const help = await readHelp(path, cwd, env, timeoutMs)
+  const help = await readHelp(path, cwd, env, timeoutMs, prefix)
   // Unknown (failed/timed-out probe) is not cached; the next start retries.
   if (help === null) {
     console.warn(
@@ -166,11 +174,14 @@ export const codexDaemonIsolationArgs = async (
   args: string[],
   cwd: string,
   env: NodeJS.ProcessEnv,
-  timeoutMs = PROBE_TIMEOUT_MS
+  {
+    prefix = [],
+    timeoutMs = PROBE_TIMEOUT_MS,
+  }: { prefix?: readonly string[] | undefined; timeoutMs?: number } = {}
 ): Promise<string[]> => {
   if (commandBrand !== 'codex' || args.includes(NO_DAEMON_FLAG)) return args
   const probeEnv = mergeProcessEnv(process.env, env)
-  return (await supportsNoDaemon(command, cwd, probeEnv, timeoutMs))
-    ? [NO_DAEMON_FLAG, ...args]
+  return (await supportsNoDaemon(command, cwd, probeEnv, timeoutMs, prefix))
+    ? [...prefix, NO_DAEMON_FLAG, ...args.slice(prefix.length)]
     : args
 }
