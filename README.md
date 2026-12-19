@@ -252,6 +252,8 @@ To keep both the original CLI and wrapped variants available, add named aliases 
 Each alias is stored as a command preset bound to that base CLI, so it appears alongside
 the original CLI across workspaces, members, and `team spawn --cli` / `team review --cli`,
 inheriting the base CLI's icon, bypass flags, and session resume.
+Before deleting an alias, switch any Orchestrator or Worker using it to another CLI.
+Stopped members still need their alias to resume.
 
 ## What Hive Provides
 

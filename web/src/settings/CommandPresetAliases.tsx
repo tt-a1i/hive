@@ -20,7 +20,7 @@ const INPUT_CLASS = `input mono !h-8 ${FIELD_BORDER} !bg-[var(--bg-0)] !px-2.5 !
 export const CommandPresetAliases = () => {
   const { t } = useI18n()
   const [presets, setPresets] = useState<CommandPreset[]>([])
-  const [loaded, setLoaded] = useState(false)
+  const [loadState, setLoadState] = useState<'loading' | 'ready' | 'failed'>('loading')
   const [page, setPage] = useState(0)
   const [basePresetId, setBasePresetId] = useState('codex')
   const [name, setName] = useState('')
@@ -32,11 +32,12 @@ export const CommandPresetAliases = () => {
     let cancelled = false
     void listCommandPresets()
       .then((items) => {
-        if (!cancelled) setPresets(items)
+        if (cancelled) return
+        setPresets(items)
+        setLoadState('ready')
       })
-      .catch(() => {})
-      .finally(() => {
-        if (!cancelled) setLoaded(true)
+      .catch(() => {
+        if (!cancelled) setLoadState('failed')
       })
     return () => {
       cancelled = true
@@ -81,7 +82,10 @@ export const CommandPresetAliases = () => {
     setBusy(true)
     setError(null)
     try {
-      await deleteCliAlias(alias.id)
+      if ((await deleteCliAlias(alias.id)) === 'in-use') {
+        setError(t('settings.aliases.inUse'))
+        return
+      }
       setPresets((current) => current.filter((item) => item.id !== alias.id))
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t('settings.saveError'))
@@ -111,7 +115,7 @@ export const CommandPresetAliases = () => {
         </div>
       </summary>
       <div className="settings-details__content">
-        {loaded ? (
+        {loadState !== 'loading' ? (
           <>
             {aliases.length > 0 ? (
               <div
@@ -237,7 +241,7 @@ export const CommandPresetAliases = () => {
                   </span>
                   <input
                     type="text"
-                    aria-label="Alias name"
+                    aria-label={t('settings.aliases.nameLabel')}
                     data-testid="settings-cli-alias-name"
                     className={INPUT_CLASS}
                     placeholder={t('settings.aliases.namePlaceholder', {
@@ -256,7 +260,7 @@ export const CommandPresetAliases = () => {
                   </span>
                   <input
                     type="text"
-                    aria-label="Alias command"
+                    aria-label={t('settings.aliases.commandLabel')}
                     data-testid="settings-cli-alias-command"
                     className={INPUT_CLASS}
                     placeholder={t('settings.aliases.commandPlaceholder', {
@@ -276,13 +280,13 @@ export const CommandPresetAliases = () => {
                   {t('settings.aliases.add')}
                 </button>
               </div>
-              {error ? (
+              {error || loadState === 'failed' ? (
                 <p
                   className="break-words text-xs leading-relaxed"
                   style={{ color: 'var(--status-red)' }}
                   role="alert"
                 >
-                  {error}
+                  {error ?? t('settings.aliases.loadFailed')}
                 </p>
               ) : null}
             </form>

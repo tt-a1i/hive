@@ -59,7 +59,7 @@ afterEach(() => {
 test('creates and deletes named aliases through the command-presets API', async () => {
   listPresets.mockResolvedValue([nativePreset('codex', 'Codex')])
   createAlias.mockResolvedValue(aliasPreset('recode-codex', 'codex', 'recode', ['codex']))
-  removeAlias.mockResolvedValue(undefined)
+  removeAlias.mockResolvedValue('deleted')
 
   render(<CommandPresetAliases />)
   const details = await openAliases()
@@ -145,4 +145,26 @@ test('preset select lists native CLI and alias side by side with the base logo',
   expect(aliasLogo).toHaveAttribute('data-command-preset', 'codex')
   expect(aliasLogo).toHaveAttribute('data-alias', 'true')
   expect(within(aliasOption).getByText('recode codex')).toBeInTheDocument()
+})
+
+test('a bound alias stays visible and explains how to release it', async () => {
+  listPresets.mockResolvedValue([
+    nativePreset('codex', 'Codex'),
+    aliasPreset('corp', 'codex', 'recode', ['codex']),
+  ])
+  removeAlias.mockResolvedValueOnce('in-use')
+  render(<CommandPresetAliases />)
+  const details = await openAliases()
+  const row = await within(details).findByTestId('settings-cli-alias-row-corp')
+  fireEvent.click(within(row).getByRole('button', { name: 'Delete alias corp' }))
+  expect(await within(details).findByRole('alert')).toHaveTextContent('Switch')
+  expect(row).toBeInTheDocument()
+})
+
+test('a failed preset lookup explains why alias creation is unavailable', async () => {
+  listPresets.mockRejectedValueOnce(new Error('offline'))
+  render(<CommandPresetAliases />)
+  const details = await openAliases()
+  expect(await within(details).findByRole('alert')).toHaveTextContent('Could not load CLI presets')
+  expect(within(details).getByRole('button', { name: 'Add' })).toBeDisabled()
 })

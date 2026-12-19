@@ -54,9 +54,11 @@ export const createCliAlias = async (input: CreateCliAliasInput): Promise<Comman
   return fromPayload((await response.json()) as CommandPresetPayload)
 }
 
-export const deleteCliAlias = async (id: string): Promise<void> => {
+export const deleteCliAlias = async (id: string): Promise<'deleted' | 'in-use'> => {
   const response = await apiFetch(`/api/settings/command-presets/${encodeURIComponent(id)}`, {
     method: 'DELETE',
   })
+  if (response.status === 409) return 'in-use'
   if (!response.ok) throw new Error(await readErrorMessage(response, 'Failed to delete CLI alias'))
+  return 'deleted'
 }

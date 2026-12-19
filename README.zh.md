@@ -190,6 +190,7 @@ Hive 不替你安装这些 CLI。请在启动 Hive 的同一个 shell 环境里�
 （如 `recode codex` 或 `mycodex`，支持空格和引号路径）。每条别名保存为绑定该 CLI 的命令预设，
 与原生 CLI 并列出现在新建工作区、添加成员、切换 CLI、`team spawn --cli` 和 `team review --cli` 中，
 并继承原生 CLI 的图标、免确认参数与会话恢复。
+删除别名前，请先将使用它的主控和成员切换到其他 CLI。已停止的成员恢复时仍需要原别名。
 
 ## Hive 提供什么
 
