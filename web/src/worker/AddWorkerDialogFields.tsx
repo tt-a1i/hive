@@ -447,6 +447,7 @@ const AgentChip = ({
   active,
   command,
   displayName,
+  isAlias = false,
   logoPresetId,
   notFound = false,
   testId,
@@ -455,6 +456,7 @@ const AgentChip = ({
   active: boolean
   command: string
   displayName: string
+  isAlias?: boolean
   logoPresetId?: string | undefined
   notFound?: boolean
   testId: string
@@ -479,7 +481,12 @@ const AgentChip = ({
       className="selectable-card flex items-center justify-between gap-3 px-3 py-2"
     >
       <span className="flex min-w-0 items-center gap-3">
-        <CliAgentLogo commandPresetId={logoPresetId} fallback={fallbackIcon} size={22} />
+        <CliAgentLogo
+          commandPresetId={logoPresetId}
+          fallback={fallbackIcon}
+          isAlias={isAlias}
+          size={22}
+        />
         <span className="flex min-w-0 flex-col items-start gap-0.5">
           <span className="truncate text-base font-medium text-pri">{displayName}</span>
           <span className="mono truncate text-xs text-ter">
@@ -492,26 +499,6 @@ const AgentChip = ({
     </button>
   )
 }
-
-const PresetAgentChip = ({
-  active,
-  preset,
-  onSelect,
-}: {
-  active: boolean
-  preset: CommandPreset
-  onSelect: () => void
-}) => (
-  <AgentChip
-    active={active}
-    command={preset.command}
-    displayName={preset.displayName}
-    logoPresetId={preset.id}
-    notFound={preset.available === false}
-    testId={`agent-radio-${preset.id}`}
-    onSelect={onSelect}
-  />
-)
 
 export const AgentCliPicker = ({
   commandPresetId,
@@ -531,10 +518,15 @@ export const AgentCliPicker = ({
       ) : (
         <div className="grid grid-cols-2 gap-2 max-md:grid-cols-1">
           {commandPresets.map((preset) => (
-            <PresetAgentChip
+            <AgentChip
               key={preset.id}
               active={commandPresetId === preset.id}
-              preset={preset}
+              command={[preset.command, ...preset.args].join(' ')}
+              displayName={preset.displayName}
+              isAlias={Boolean(preset.basePresetId)}
+              logoPresetId={preset.basePresetId ?? preset.id}
+              notFound={preset.available === false}
+              testId={`agent-radio-${preset.id}`}
               onSelect={() => onPresetChange(preset.id)}
             />
           ))}

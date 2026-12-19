@@ -8,6 +8,7 @@ import { RemoteAccessSection } from '../remote/RemoteAccessSection.js'
 import { Switch } from '../ui/Switch.js'
 import { Tooltip } from '../ui/Tooltip.js'
 import { useWorkflowFeature } from '../workflows/useWorkflowFeature.js'
+import { CommandPresetAliases } from './CommandPresetAliases.js'
 import { LanguageSetting } from './LanguageSetting.js'
 
 interface ToggleFeature {
@@ -188,6 +189,8 @@ export const SettingsContent = () => {
           testId="settings-toggle-workflows"
         />
       </div>
+
+      <CommandPresetAliases />
 
       {/* Remote access */}
       <RemoteAccessSection />

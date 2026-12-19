@@ -14,6 +14,24 @@ const config = (command: string): AgentLaunchConfigInput => ({
 })
 
 describe('agent launch cache', () => {
+  test('uses the base interactive command for a saved alias and after a cache reload', () => {
+    const alias = { ...config('recode'), args: ['codex'], commandPresetId: 'corp' }
+    const store = {
+      deleteLaunchConfig: vi.fn(),
+      listLaunchConfigs: () => [{ agentId: 'a', workspaceId: 'ws', config: alias }],
+      saveLaunchConfig: vi.fn(),
+    }
+    const cache = createAgentLaunchCache(store, (id) =>
+      id === 'corp' ? { command: 'recode', basePresetId: 'codex' } : { command: id }
+    )
+    const expected = { command: 'recode', args: ['codex'], interactiveCommand: 'codex' }
+    expect(cache.get('ws', 'a')).toMatchObject(expected)
+    cache.save('ws', 'b', alias)
+    expect(cache.peek('ws', 'b')).toMatchObject(expected)
+    cache.invalidate('ws', 'a')
+    expect(cache.peek('ws', 'a')).toMatchObject(expected)
+  })
+
   test('negative-caches missing launch configs until save', () => {
     const rows: Array<{ agentId: string; config: AgentLaunchConfigInput; workspaceId: string }> = []
     const store = {
@@ -21,7 +39,7 @@ describe('agent launch cache', () => {
       listLaunchConfigs: vi.fn(() => rows),
       saveLaunchConfig: vi.fn(),
     }
-    const cache = createAgentLaunchCache(store)
+    const cache = createAgentLaunchCache(store, vi.fn())
 
     expect(cache.peek('workspace-1', 'agent-a')).toBeUndefined()
     expect(cache.peek('workspace-1', 'agent-a')).toBeUndefined()
@@ -39,7 +57,7 @@ describe('agent launch cache', () => {
       listLaunchConfigs: vi.fn(() => rows),
       saveLaunchConfig: vi.fn(),
     }
-    const cache = createAgentLaunchCache(store)
+    const cache = createAgentLaunchCache(store, vi.fn())
 
     expect(cache.peek('workspace-1', 'agent-a')).toMatchObject({ command: 'node' })
     cache.remove('workspace-1', 'agent-a')

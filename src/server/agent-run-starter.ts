@@ -91,8 +91,13 @@ export const createAgentRunStarter =
     }
 
     const agent = getAgent?.(workspace.id, agentId)
-    const { sessionCaptureDiscriminator, sessionCaptureSnapshot, startConfig, startEnv } =
-      buildAgentRunBootstrap(workspace, agentId, config, sessionStore, getCommandPreset, agent)
+    const {
+      aliasPrefix,
+      sessionCaptureDiscriminator,
+      sessionCaptureSnapshot,
+      startConfig,
+      startEnv,
+    } = buildAgentRunBootstrap(workspace, agentId, config, sessionStore, getCommandPreset, agent)
     const handledRunExits = new Set<string>()
     const abortedRunIds = new Set<string>()
     const startedAt = Date.now()
@@ -115,7 +120,11 @@ export const createAgentRunStarter =
     // (and never throws) when the trust flag is already set; both leave other
     // CLIs untouched.
     const cwd = startConfig.cwd?.trim() ? startConfig.cwd : workspace.path
-    const commandBrand = normalizeExecutableToken(startConfig.command)
+    // A raw shell startup command owns its argv. Only a bound alias forwards
+    // preset flags to an inner executable.
+    const commandBrand = normalizeExecutableToken(
+      aliasPrefix ? startConfig.interactiveCommand : startConfig.command
+    )
     if (commandBrand === 'claude') {
       ensureClaudeDirectoryTrusted(cwd)
     } else if (commandBrand === 'codex') {
@@ -166,7 +175,8 @@ export const createAgentRunStarter =
         startConfig.command,
         codexTeamEnvironmentArgs(commandBrand, startConfig.args),
         cwd,
-        startEnv
+        startEnv,
+        { prefix: aliasPrefix }
       )
       run = await agentManager.startAgent({ ...startInput, args: [...launchArgs, ...nativeArgs] })
     } catch (error) {

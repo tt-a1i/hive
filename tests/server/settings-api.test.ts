@@ -317,6 +317,63 @@ describe('settings api', () => {
     expect(presets.some((preset) => preset.id === created.id)).toBe(false)
   })
 
+  test('CLI alias presets validate base preset, unique id, and referenced base deletion', async () => {
+    const server = await startTestServer()
+    servers.push(server)
+    const cookie = await getUiCookie(server.baseUrl)
+    const headers = { 'content-type': 'application/json', cookie }
+    const createPreset = (body: Record<string, unknown>) =>
+      fetch(`${server.baseUrl}/api/settings/command-presets`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(body),
+      })
+
+    const base = await createPreset({ id: 'base-cli', command: 'base-cli', args: [] })
+    expect(base.status).toBe(201)
+    const alias = await createPreset({
+      id: 'wrapped-cli',
+      command: 'wrapper "corp cli"',
+      base_preset_id: 'base-cli',
+    })
+    expect(alias.status).toBe(201)
+    await expect(alias.json()).resolves.toMatchObject({
+      id: 'wrapped-cli',
+      display_name: 'wrapped-cli',
+      command: 'wrapper',
+      args: ['corp cli'],
+      base_preset_id: 'base-cli',
+    })
+
+    expect(
+      (await createPreset({ id: 'WRAPPED-CLI', command: 'x', base_preset_id: 'base-cli' })).status
+    ).toBe(409)
+    expect(
+      (await createPreset({ id: 'bad id', command: 'x', base_preset_id: 'base-cli' })).status
+    ).toBe(400)
+    expect(
+      (await createPreset({ id: 'a1', command: '   ', base_preset_id: 'base-cli' })).status
+    ).toBe(400)
+    expect((await createPreset({ id: 'a2', command: 'x', base_preset_id: 'missing' })).status).toBe(
+      400
+    )
+    expect(
+      (await createPreset({ id: 'a3', command: 'x', base_preset_id: 'wrapped-cli' })).status
+    ).toBe(400)
+
+    const deleteBase = await fetch(`${server.baseUrl}/api/settings/command-presets/base-cli`, {
+      method: 'DELETE',
+      headers: { cookie },
+    })
+    expect(deleteBase.status).toBe(409)
+
+    const deleteAlias = await fetch(`${server.baseUrl}/api/settings/command-presets/wrapped-cli`, {
+      method: 'DELETE',
+      headers: { cookie },
+    })
+    expect(deleteAlias.status).toBe(204)
+  })
+
   test('workflow CLI policy round-trips and rejects invalid payloads', async () => {
     const server = await startTestServer()
     servers.push(server)
