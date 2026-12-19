@@ -80,20 +80,29 @@ const withPresetYoloArgs = (
 
 const getPresetYoloArgs = (preset: BoundPreset | null | undefined) => preset?.yoloArgsTemplate ?? []
 
-export const splitShellCommand = (command: string) => {
+export const splitShellCommand = (command: string, mode: 'shell' | 'alias' = 'shell') => {
   const tokens: string[] = []
   let current = ''
   let quote: '"' | "'" | null = null
   let escaped = false
+  let quoted = false
 
-  for (const char of command) {
+  for (let index = 0; index < command.length; index++) {
+    const char = command[index] as string
     if (escaped) {
       current += char
       escaped = false
       continue
     }
     if (char === '\\' && quote !== "'") {
-      escaped = true
+      // Alias commands become argv directly. Keep Windows separators (including
+      // UNC prefixes), while allowing escaped quotes and unquoted spaces.
+      const next = command[index + 1] ?? ''
+      if (mode === 'alias' && next !== '"' && (quote || !/['\s]/u.test(next))) {
+        current += char
+      } else {
+        escaped = true
+      }
       continue
     }
     if (quote) {
@@ -106,18 +115,21 @@ export const splitShellCommand = (command: string) => {
     }
     if (char === '"' || char === "'") {
       quote = char
+      quoted = mode === 'alias'
       continue
     }
     if (/\s/u.test(char)) {
-      if (current) {
+      if (current || quoted) {
         tokens.push(current)
         current = ''
+        quoted = false
       }
       continue
     }
     current += char
   }
-  if (current) tokens.push(current)
+  if (quote && mode === 'alias') return []
+  if (current || quoted) tokens.push(current)
   return tokens
 }
 

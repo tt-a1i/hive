@@ -208,8 +208,8 @@ process.stdin.resume()
       method: 'DELETE',
       headers,
     })
-    expect(removed.status).toBe(204)
-    expect(hive.store.settings.getCommandPreset('mycodex-alias')).toBeUndefined()
+    expect(removed.status).toBe(409)
+    expect(hive.store.settings.getCommandPreset('mycodex-alias')?.basePresetId).toBe('codex')
     expect(hive.store.settings.getCommandPreset('codex')?.isBuiltin).toBe(true)
   } finally {
     await hive.close()

@@ -150,12 +150,34 @@ export const createCommandPresetStore = (db: Database) => {
     return record
   }
 
+  // A stopped member still needs this preset for native resume. Its launch
+  // config stores the wrapper argv, but resolves the base CLI on each start.
+  const assertUnused = (id: string) => {
+    if (
+      db.prepare('SELECT 1 FROM agent_launch_configs WHERE command_preset_id = ? LIMIT 1').get(id)
+    ) {
+      throw new ConflictError(
+        'Switch members to another CLI before changing or deleting this preset.'
+      )
+    }
+  }
+
   const update = (id: string, input: CommandPresetInput) => {
     const presets = list()
     const current = presets.find((preset) => preset.id === id)
     if (!current) throw new Error(`Command preset not found: ${id}`)
     if (current.isBuiltin) throw new ConflictError(`Builtin command preset is read-only: ${id}`)
     const basePresetId = resolveBasePresetId(presets, id, input.basePresetId ?? null)
+    if (basePresetId && presets.some((preset) => preset.basePresetId === id)) {
+      throw new ConflictError(`Command preset is used by an alias: ${id}`)
+    }
+    if (
+      basePresetId !== current.basePresetId ||
+      (basePresetId &&
+        (current.command !== input.command ||
+          serializeArgs(current.args) !== serializeArgs(input.args)))
+    )
+      assertUnused(id)
     db.prepare(
       `UPDATE command_presets
        SET base_preset_id = ?, display_name = ?, command = ?, args = ?, env = ?, resume_args_template = ?,
@@ -184,6 +206,7 @@ export const createCommandPresetStore = (db: Database) => {
     if (presets.some((preset) => preset.basePresetId === id)) {
       throw new ConflictError(`Command preset is used by an alias: ${id}`)
     }
+    assertUnused(id)
     db.prepare('DELETE FROM command_presets WHERE id = ?').run(id)
   }
 

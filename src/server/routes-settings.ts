@@ -1,4 +1,5 @@
 import { isCommandAvailableOnPath } from './agent-command-resolver.js'
+import type { CommandPresetRecord } from './command-preset-store.js'
 import { BadRequestError, ForbiddenError } from './http-errors.js'
 import { splitShellCommand } from './preset-launch-support.js'
 import {
@@ -46,18 +47,7 @@ type RoleTemplateBody = {
 
 const ROLE_TEMPLATE_TYPES = new Set(['orchestrator', 'coder', 'reviewer', 'tester', 'custom'])
 
-const serializeCommandPreset = (preset: {
-  id: string
-  basePresetId?: string | null
-  displayName: string
-  command: string
-  args: string[]
-  env: Record<string, string>
-  resumeArgsTemplate: string | null
-  sessionIdCapture: SessionIdCaptureConfig | null
-  yoloArgsTemplate: string[] | null
-  isBuiltin: boolean
-}) => {
+const serializeCommandPreset = (preset: CommandPresetRecord) => {
   const available = isCommandAvailableOnPath(preset.command, preset.env)
 
   return {
@@ -95,25 +85,54 @@ const serializeRoleTemplate = (template: {
   is_builtin: template.isBuiltin,
 })
 
-const readCommandPresetBody = async (
-  request: Parameters<RouteDefinition['handler']>[0]['request']
+const parseCommandPresetBody = (
+  body: Partial<CommandPresetBody>,
+  current?: CommandPresetRecord
 ) => {
-  const body = await readJsonBody<Partial<CommandPresetBody>>(request)
+  if (
+    !body ||
+    typeof body !== 'object' ||
+    Array.isArray(body) ||
+    (body.id !== undefined && typeof body.id !== 'string') ||
+    (body.base_preset_id != null &&
+      (typeof body.base_preset_id !== 'string' || !body.base_preset_id.trim())) ||
+    (body.display_name !== undefined && typeof body.display_name !== 'string') ||
+    (body.command !== undefined && typeof body.command !== 'string') ||
+    (body.args !== undefined &&
+      (!Array.isArray(body.args) ||
+        body.args.some((arg) => typeof arg !== 'string' || arg.includes('\0'))))
+  )
+    throw new BadRequestError('Invalid command preset')
+
+  const basePresetId =
+    body.base_preset_id === undefined ? (current?.basePresetId ?? null) : body.base_preset_id
   const tokens =
-    body.base_preset_id && body.args === undefined ? splitShellCommand(body.command ?? '') : []
-  if (body.base_preset_id && body.args === undefined && !tokens[0]) {
-    throw new BadRequestError('Alias command must not be empty')
+    basePresetId && body.command !== undefined && body.args === undefined
+      ? splitShellCommand(body.command, 'alias')
+      : undefined
+  const command = tokens ? tokens[0] : (body.command ?? current?.command)
+  if (!command?.trim() || command.includes('\0') || tokens?.some((arg) => arg.includes('\0'))) {
+    throw new BadRequestError('Invalid or empty command. Check the path and quotes.')
   }
   return {
-    id: body.id,
-    basePresetId: body.base_preset_id ?? null,
-    displayName: body.display_name ?? body.id ?? '',
-    command: tokens[0] ?? body.command ?? '',
-    args: body.args ?? tokens.slice(1),
-    env: body.env ?? {},
-    resumeArgsTemplate: body.resume_args_template ?? null,
-    sessionIdCapture: body.session_id_capture ?? null,
-    yoloArgsTemplate: body.yolo_args_template ?? null,
+    id: current?.id ?? body.id,
+    basePresetId,
+    displayName: body.display_name ?? current?.displayName ?? body.id ?? '',
+    command,
+    args: body.args ?? tokens?.slice(1) ?? current?.args ?? [],
+    env: body.env ?? current?.env ?? {},
+    resumeArgsTemplate:
+      body.resume_args_template === undefined
+        ? (current?.resumeArgsTemplate ?? null)
+        : body.resume_args_template,
+    sessionIdCapture:
+      body.session_id_capture === undefined
+        ? (current?.sessionIdCapture ?? null)
+        : body.session_id_capture,
+    yoloArgsTemplate:
+      body.yolo_args_template === undefined
+        ? (current?.yoloArgsTemplate ?? null)
+        : body.yolo_args_template,
   }
 }
 
@@ -168,7 +187,9 @@ export const settingsRoutes: RouteDefinition[] = [
       response,
       201,
       serializeCommandPreset(
-        store.settings.createCommandPreset(await readCommandPresetBody(request))
+        store.settings.createCommandPreset(
+          parseCommandPresetBody(await readJsonBody<Partial<CommandPresetBody>>(request))
+        )
       )
     )
   }),
@@ -179,9 +200,10 @@ export const settingsRoutes: RouteDefinition[] = [
       requireUiTokenFromRequest(request, store.validateUiToken, store.authorizeRemoteTunnelRequest)
       const presetId = getRequiredParam(response, params, 'presetId', 'Preset id is required')
       if (!presetId) return
-      const current = store.settings.listCommandPresets().find((preset) => preset.id === presetId)
+      const body = await readJsonBody<Partial<CommandPresetBody>>(request)
+      const current = store.settings.getCommandPreset(presetId)
       if (!current) throw new Error(`Command preset not found: ${presetId}`)
-      const next = { ...current, ...(await readCommandPresetBody(request)) }
+      const next = parseCommandPresetBody(body, current)
       sendJson(
         response,
         200,
