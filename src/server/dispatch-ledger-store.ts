@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { retireClosedDispatchMessages } from './dispatch-message-delivery-policy.js'
+import { readRequiredSeenSeq } from './dispatch-message-store.js'
 import { ConflictError } from './http-errors.js'
 import type { Database } from './sqlite.js'
 
@@ -342,12 +343,8 @@ export const createDispatchLedgerStore = (db: Database) => {
         return undefined
       }
 
-      const required = (
-        db
-          .prepare(`SELECT COALESCE(MAX(sequence), 0) AS seq FROM dispatch_messages
-      WHERE dispatch_id = ? AND recipient_agent_id = ? AND from_agent_id != ? AND kind != 'progress'`)
-          .get(dispatch.id, dispatch.toAgentId, dispatch.toAgentId) as { seq: number }
-      ).seq
+      // New input may have arrived since the worker last read the messages.
+      const required = readRequiredSeenSeq(db, dispatch.id, dispatch.toAgentId)
       const seenSeq = input.seenSeq ?? 0
       if (!Number.isSafeInteger(seenSeq) || seenSeq < 0 || seenSeq !== required) {
         throw new ConflictError(
@@ -368,7 +365,7 @@ export const createDispatchLedgerStore = (db: Database) => {
         reportedAt,
         input.reportText,
         JSON.stringify(input.artifacts),
-        input.seenSeq ?? 0,
+        seenSeq,
         dispatch.id
       )
       retireClosedDispatchMessages(db, dispatch.id)
@@ -378,7 +375,7 @@ export const createDispatchLedgerStore = (db: Database) => {
         artifacts: input.artifacts,
         reportedAt,
         reportText: input.reportText,
-        seenSeq: input.seenSeq ?? 0,
+        seenSeq,
         status: 'reported' as const,
       }
     })()

@@ -55,6 +55,14 @@ export const readDispatchMessage = (db: Database, workspaceId: string, id: strin
   return row ? toRecord(row) : undefined
 }
 
+export const readRequiredSeenSeq = (db: Database, dispatchId: string, ownerId: string): number =>
+  (
+    db
+      .prepare(`SELECT COALESCE(MAX(sequence), 0) AS seq FROM dispatch_messages
+        WHERE dispatch_id = ? AND recipient_agent_id = ? AND from_agent_id != ? AND kind != 'progress'`)
+      .get(dispatchId, ownerId, ownerId) as { seq: number }
+  ).seq
+
 export const createDispatchMessageStore = (db: Database) => {
   // A previous process could exit after writing the PTY but before recording it.
   // Stable message IDs make this explicit at-least-once redelivery recognizable.
@@ -198,13 +206,6 @@ export const createDispatchMessageStore = (db: Database) => {
         )
         .all(workspaceId, dispatchId, afterSeq) as MessageRow[]
     ).map(toRecord)
-  const requiredSeenSeq = (dispatchId: string, ownerId: string): number =>
-    (
-      db
-        .prepare(`SELECT COALESCE(MAX(sequence), 0) AS seq FROM dispatch_messages
-      WHERE dispatch_id = ? AND recipient_agent_id = ? AND from_agent_id != ? AND kind != 'progress'`)
-        .get(dispatchId, ownerId, ownerId) as { seq: number }
-    ).seq
   const insert = (
     input: Omit<
       DispatchMessageRecord,
@@ -291,7 +292,8 @@ export const createDispatchMessageStore = (db: Database) => {
     listRecoveryMessages,
     listWorkspaceMessages,
     listMessages,
-    requiredSeenSeq,
+    requiredSeenSeq: (dispatchId: string, ownerId: string) =>
+      readRequiredSeenSeq(db, dispatchId, ownerId),
     insert,
     listQueued,
     claim,
