@@ -18,6 +18,7 @@ const scriptTests = {
     'tests/unit/test-execution-policy.test.ts',
   ],
   'scripts/ci-result.mjs': ['tests/unit/ci-plan.test.ts'],
+  'scripts/check-doc-links.mjs': ['tests/unit/check-doc-links.test.ts'],
   'scripts/check-engineering.mjs': ['tests/unit/check-engineering.test.ts'],
   'scripts/prepare-build-artifacts.mjs': ['tests/unit/prepare-build-artifacts.test.js'],
   // Executed directly by the build or platform installation jobs.
@@ -27,7 +28,10 @@ const scriptTests = {
 
 export function createPlan({ files, forced = false, exists, oldPackageInput, newPackageInput }) {
   const docs = (file) =>
-    /^(docs\/|README[^/]*$|CHANGELOG\.md$|AGENTS\.md$|CLAUDE\.md$|CONTEXT\.md$|\.codex\/agents\/[^/]+\.toml$|LICENSE[^/]*$|NOTICE$|TRADEMARK\.md$|SECURITY\.md$)/u.test(
+    /^(?:README(?:\.(?:en|zh))?|CHANGELOG|AGENTS|CLAUDE|CONTEXT|CONTRIBUTING|TRADEMARK|SECURITY)\.md$/u.test(
+      file
+    ) ||
+    /^(?:docs\/.+\.(?:md|json)|\.github\/ISSUE_TEMPLATE\/[^/]+\.ya?ml|\.codex\/agents\/[^/]+\.toml|LICENSE(?:\.BSL)?|NOTICE)$/u.test(
       file
     )
   // Gateway is separately deployed and tested by Gateway Deploy; don't install the desktop app.

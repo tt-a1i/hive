@@ -120,6 +120,9 @@ test('documentation changes do not select gateway policy checks', () => {
 
 test.each([
   'CONTEXT.md',
+  'CONTRIBUTING.md',
+  '.github/ISSUE_TEMPLATE/bug_report.yml',
+  '.github/ISSUE_TEMPLATE/feature_request.yml',
   '.codex/agents/code-reviewer.toml',
 ])('%s changes use the documentation-only plan', (file) => {
   expect(planChange({ [file]: 'guidance' })).toMatchObject({
@@ -136,12 +139,24 @@ test.each([
   '.codex/config.toml',
   '.codex/agents/nested/config.toml',
   'CONTEXT.md.ts',
+  'CONTRIBUTING.md.ts',
+  'docs/runner.ts',
+  'README.md.ts',
 ])('%s remains an unclassified configuration input', (file) => {
   expect(planChange({ [file]: 'configuration' })).toMatchObject({
     code: true,
     full: true,
     native: true,
   })
+})
+
+test('a docs change cannot hide a workflow or a script beside the templates', () => {
+  for (const file of ['.github/workflows/release.yml', '.github/ISSUE_TEMPLATE/config.yml.js']) {
+    expect(planChange({ 'CONTRIBUTING.md': 'text', [file]: 'change' })).toMatchObject({
+      code: true,
+      native: true,
+    })
+  }
 })
 
 test('web source changes select related tests', () => {
@@ -304,10 +319,13 @@ test('test runner changes select planner and execution-policy regressions', () =
   })
 })
 
-test('engineering checker changes select its regression tests', () => {
-  expect(planChange({ 'scripts/check-engineering.mjs': 'export {}' })).toMatchObject({
+test.each([
+  'check-doc-links',
+  'check-engineering',
+])('%s selects its regression tests', (checker) => {
+  expect(planChange({ [`scripts/${checker}.mjs`]: 'export {}' })).toMatchObject({
     full: false,
-    inputs: ['tests/unit/check-engineering.test.ts'],
+    inputs: [`tests/unit/${checker}.test.ts`],
   })
 })
 

@@ -39,6 +39,8 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 22.18.0
+      - name: Check repository links
+        run: node scripts/check-doc-links.mjs
       - id: plan
         env:
           CI_BASE_SHA: ${{ github.event.pull_request.base.sha }}
