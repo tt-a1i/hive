@@ -44,7 +44,9 @@ try {
   })
   const base = `http://127.0.0.1:${hive.port}`
   const session = await fetch(`${base}/api/ui/session`)
-  const cookie = session.headers.get('set-cookie').split(';')[0]
+  assert.equal(session.status, 200, 'local runtime session')
+  const cookie = session.headers.get('set-cookie')?.split(';')[0]
+  assert.ok(cookie, 'local runtime must set a session cookie')
   const request = async (path, body) => {
     const response = await fetch(base + path, {
       method: 'POST',
@@ -100,6 +102,8 @@ try {
     [
       '--headless=new',
       '--disable-gpu',
+      // A disposable macOS profile can stall on the system keychain before its first request.
+      ...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []),
       '--remote-debugging-port=0',
       `--user-data-dir=${profileDir}`,
       'about:blank',
