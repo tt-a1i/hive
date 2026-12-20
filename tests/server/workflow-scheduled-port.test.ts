@@ -1,10 +1,14 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, test } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
 import { runHiveCommand } from '../../src/cli/hive.js'
 import { WORKFLOW_ENABLED_KEY } from '../../src/server/workflow-feature.js'
 import { removeTestPath } from '../helpers/fs-cleanup.js'
+
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 test('a scheduled real PTY receives the actual ephemeral HTTP port and reports through it', async () => {
   const previousDataDir = process.env.HIVE_DATA_DIR
@@ -41,6 +45,8 @@ process.stdout.write('SCHEDULED_RECEIVER_READY\\r\\n')
 `
   )
   process.env.HIVE_DATA_DIR = dataDir
+  // Drive the scheduler's real interval once. PTY, HTTP, Date and timeouts stay live.
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
   const hive = await runHiveCommand(['--port', '0'])
   try {
     const workspace = hive.store.createWorkspace(workspacePath, 'Scheduled')
@@ -64,6 +70,8 @@ process.stdout.write('SCHEDULED_RECEIVER_READY\\r\\n')
       cron: '* * * * *',
       nextRunAt: Date.now() - 1,
     })
+    expect(hive.store.listWorkspaceWorkflowRuns(workspace.id)).toHaveLength(0)
+    vi.advanceTimersToNextTimer()
     await expect
       .poll(() => hive.store.listWorkspaceWorkflowRuns(workspace.id)[0]?.status, {
         timeout: 45000,
