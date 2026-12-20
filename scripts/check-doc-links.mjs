@@ -7,14 +7,30 @@ import { posix } from 'node:path'
 const files = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' })
   .split('\0')
   .filter((file) => file && existsSync(file))
-const targets = new Set(files)
-for (const file of files) {
-  let dir = posix.dirname(file)
-  while (!targets.has(dir)) {
-    targets.add(dir)
-    dir = posix.dirname(dir)
+function includeDirectories(paths) {
+  const targets = new Set(paths)
+  for (const file of paths) {
+    let dir = posix.dirname(file)
+    while (!targets.has(dir)) {
+      targets.add(dir)
+      dir = posix.dirname(dir)
+    }
   }
+  return targets
 }
+const targets = includeDirectories(files)
+
+// Use npm's own file selection, without an install, build or lifecycle scripts.
+function packageFiles() {
+  const args = ['pack', '--dry-run', '--offline', '--ignore-scripts', '--json']
+  const output = execFileSync(
+    process.platform === 'win32' ? 'cmd.exe' : 'npm',
+    process.platform === 'win32' ? ['/d', '/s', '/c', 'npm', ...args] : args,
+    { encoding: 'utf8', maxBuffer: 10 * 1024 * 1024 }
+  )
+  return JSON.parse(output)[0].files.map((file) => file.path)
+}
+const packed = includeDirectories(targets.has('package.json') ? packageFiles() : [])
 
 const documents = files.filter(
   (file) =>
@@ -37,9 +53,8 @@ for (const file of documents) {
     // Inline Markdown links and images, excluding literal examples in code.
     const prose = line.replace(/(`+).*?\1/gu, '')
     for (const [, url] of prose.matchAll(/\]\(([^\s)]+)(?:\s+"[^"]*")?\)/gu)) {
-      const path = url
-        .replace(/^https:\/\/github\.com\/tt-a1i\/hive\/(?:blob|tree)\/main\//u, '/')
-        .split(/[?#]/u)[0]
+      const local = url.replace(/^https:\/\/github\.com\/tt-a1i\/hive\/(?:blob|tree)\/main\//u, '/')
+      const path = local.split(/[?#]/u)[0]
       if (!path || /^(?:[a-z][a-z0-9+.-]*:|\/\/)/iu.test(path)) continue
       links++
       const resolved = path.startsWith('/') ? path.slice(1) : posix.join(posix.dirname(file), path)
@@ -51,6 +66,9 @@ for (const file of documents) {
       }
       if (!targets.has(target)) {
         console.error(`${file}:${index + 1} missing repository target ${url}`)
+        process.exitCode = 1
+      } else if (local === url && packed.has(file) && !packed.has(target)) {
+        console.error(`${file}:${index + 1} missing package target ${url}`)
         process.exitCode = 1
       }
     }

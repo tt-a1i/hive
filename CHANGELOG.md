@@ -16,7 +16,7 @@ A smaller desktop team workbench with CLI switching and quieter collaboration.
 - Stop Hive and its agents gracefully, then back up the entire Hive data directory
   before the first launch after upgrading. Restoring removed data requires the
   complete pre-upgrade backup and the matching older executable. See
-  [upgrade steps](docs/release.md#upgrading-to-300).
+  [upgrade steps](https://github.com/tt-a1i/hive/blob/main/docs/release.md#upgrading-to-300).
 
 ### Added and improved
 
