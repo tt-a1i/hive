@@ -1,4 +1,4 @@
-> 开发、issue、PR 和发版统一在本仓库维护，包含 gateway 源码。默认分支可能包含未发布改动；npm 安装的是最新已发布版本。开发见 [CONTRIBUTING.md](CONTRIBUTING.md)，发版见 [发布指南](docs/release.md)。BSL 许可证保持不变。
+> 开发、issue、PR 和发版统一在本仓库维护，包含 gateway 源码。默认分支可能包含未发布改动；npm 安装的是最新已发布版本。开发见 [CONTRIBUTING.md](https://github.com/tt-a1i/hive/blob/main/CONTRIBUTING.md)，发版见 [发布指南](https://github.com/tt-a1i/hive/blob/main/docs/release.md)。BSL 许可证保持不变。
 
 <p align="center">
   <img src="./assets/logo.png" width="120" alt="Hive logo" />
@@ -120,7 +120,7 @@ PWA 只是 UI 壳，Hive 后端仍需要在终端里跑着。如果启动 PWA �
 2. 挑一个 Orchestrator 预设。
 3. Hive 会创建 `<workspace>/.hive/tasks.md`，启动 Orchestrator 的 PTY，把内部的 `team` 命令注入这个 agent 会话。
 4. 在 Team Members 面板里添加 Worker。
-5. 跟 Orchestrator 说一声让它派活，它会用 `team send <worker-name> "<task>"` 发任务，并按需启动已配置的 Worker。Worker 遇到需要决定的问题时，用 `team ask "<问题>"` 等待答复。主控用 `team reply <问题 ID> "<答复>"` 回复，Worker 做完后用 `team report` 汇报。
+5. 跟 Orchestrator 说一声让它派活，它会用 `team send <worker-name> "<task>"` 发任务，并按需启动已配置的 Worker。Worker 遇到需要决定的问题时，用 `team ask "<问题>"` 等待答复，默认最多等 60 秒。主控用 `team reply <问题 ID> "<答复>"` 回复，Worker 做完后用 `team report` 汇报。收到补充输入时，先用 `team messages --dispatch <id>` 读完并考虑这些消息，再在汇报中带上 `--seen <required_seen_seq>`。
 
 想试更强的自动化，可以在右上角设置里开启实验性的 **Workflow** 开关。开启后，Orchestrator 可以编写并运行多 agent workflow，把一个目标拆成 fan-out / review / test 等阶段；顶部的 **Workflows** 面板会显示运行记录、阶段结果、定时任务和停止按钮。Workflow 创建的新 agent 默认使用哪种 CLI、允许使用哪些 CLI，也可以在 Workflows 面板里配置。
 
@@ -136,13 +136,13 @@ Hive Runtime
   SQLite 元数据 · PTY 生命周期 · 任务派单
           |
           +-- Orchestrator PTY
-          |     可调用：team send、team list、team report
+          |     team send、team list、team reply、team cancel
           |
           +-- Worker PTY
-          |     可调用：team report
+          |     team ask、team reply、team report
           |
           +-- Worker PTY
-                可调用：team report
+                team ask、team reply、team report
 
 Workspace 任务图：
   <workspace>/.hive/tasks.md
@@ -218,7 +218,7 @@ Hive **不**提供 sandbox 隔离、多用户认证，也不自带任何 agent �
 - **端到端加密**。手机 ↔ daemon 之间所有数据帧端到端加密，网关只见密文和路由头。诚实的边界：手机端的加密代码由网关分发（web 端 E2E 的经典局限，跟 Proton / WhatsApp Web 同类），缓解手段是 SRI + 版本化 bundle + PWA 缓存形成 TOFU。我们不宣传"网关被攻破也绝对安全"。
 - **信任根在桌面**。新设备配对必须人在电脑前确认（桌面弹窗 + 6 位 SAS 短码校验）；已配对手机不能凭自己批准新设备。设备随时可吊销。
 
-完整的开启、登录（`hive remote login`）、配对、吊销和 self-host 网关步骤见 [docs/remote-access.md](docs/remote-access.md)。
+完整的开启、登录（`hive remote login`）、配对、吊销和 self-host 网关步骤见 [docs/remote-access.md](https://github.com/tt-a1i/hive/blob/main/docs/remote-access.md)。
 
 ## 平台支持
 
@@ -226,7 +226,7 @@ Hive **不**提供 sandbox 隔离、多用户认证，也不自带任何 agent �
 | --- | --- | --- |
 | macOS | Tier 1 | 主要开发与发版验证平台。 |
 | Linux | Tier 1 | CI 验证。原生目录选择器依赖 `zenity`，没有也可以手动粘贴路径。 |
-| Windows | Tier 2 | **原生支持，无需 WSL**。CI 在 `windows-latest` 跑 `pnpm test:windows`、打包安装冒烟和 `pnpm compat:cli:report`，用于提前发现 SQLite / PTY 运行时问题；包内含 `team.cmd`。 |
+| Windows | Tier 2 | **原生支持，无需 WSL**。CI 在 Windows 上检查安装包，扩展测试矩阵运行 `pnpm test:windows`。包内含 `team.cmd`。 |
 
 支持 macOS、Windows、glibc Linux 的 x64 和 arm64，要求 Node.js 22.18+（22.x）或 24+。SQLite 随 Node 提供，PTY 二进制作为平台依赖直接安装，无需本机编译。目前不支持 Alpine/musl 或其他架构。
 
@@ -247,7 +247,7 @@ Hive 是本机开发工具，**不是**托管服务。
 
 | 数据 | 位置 |
 | --- | --- |
-| Runtime 元数据 | Windows: `%APPDATA%\hive`；macOS / Linux: `~/.config/hive`；或 `$HIVE_DATA_DIR` |
+| Runtime 元数据 | Windows: `%APPDATA%\hive`；macOS / Linux: `$XDG_CONFIG_HOME/hive` （默认 `~/.config/hive`）；或 `$HIVE_DATA_DIR` |
 | Workspace 任务图 | `<workspace>/.hive/tasks.md` |
 | 内部 `team` 命令 | 包内 `dist/bin/`，通过 PATH 注入 PTY |
 | Web UI 资源 | 由 runtime 从包内 `web/dist` 直接服务 |
@@ -286,23 +286,24 @@ Hive 检测到磁盘上的 `.hive/tasks.md` 比 UI 里的新。`Reload` 接受�
 
 **Worker 卡在 `working` 状态**
 
-Hive 不通过进程活动猜测任务完成。Worker 只有在调 `team report` 时才会回到 `idle`。如果它确实卡了，从 UI 里 Stop 或 Restart。
+先在主控终端用 `team list` 查看未结派单数。报告或取消最后一份派单后，仍在运行的 Worker 才会回到 `idle`。终端一段时间没有输出，派单仍然有效。若 Worker 确实卡住，可以在界面上停止或重启。
 
 ## 开发
 
 ```bash
-pnpm install
+pnpm install --frozen-lockfile
 pnpm dev
 ```
 
 开发模式下 runtime 跑在 `127.0.0.1:9483`，Vite 跑在 `127.0.0.1:5180`，把 API 和 WebSocket 代理到 runtime。
 
-常用命令：
+以下命令验证成员回复和桌面终端输入。终端检查需要 Chrome 或 Chromium，安装在自定义位置时可设置 `CHROME_PATH`。测试选择和 PR 检查见[贡献指南](https://github.com/tt-a1i/hive/blob/main/CONTRIBUTING.md)。
 
 ```bash
 pnpm check
-pnpm build
-pnpm test
+pnpm exec tsc --noEmit
+pnpm test tests/cli/team-event-guidance.test.ts
+pnpm test:terminal-input
 ```
 
 预演 production 构建：
@@ -322,9 +323,9 @@ Production 模式下 runtime 直接服务构建好的 web UI，不需要单独�
 pnpm release:dry
 ```
 
-完整 tag 发版清单见 [docs/release.md](docs/release.md)，里面包含 Windows 手动 smoke 步骤。
+完整 tag 发版清单见 [docs/release.md](https://github.com/tt-a1i/hive/blob/main/docs/release.md)，里面包含 Windows 手动 smoke 步骤。
 
-带 `v*` 的 tag push 会触发 GitHub Actions release workflow。workflow 会在 macOS、Ubuntu、Windows 三平台验证，然后用 `NPM_TOKEN` 发布到 npm。
+推送 `v*` 标签会触发[发版工作流](https://github.com/tt-a1i/hive/blob/main/.github/workflows/release.yml)。它在 Ubuntu 上核对标签、包版本和更新日志，将验证过的安装包发布到 npm。跨平台检查由[单独的 CI 工作流](https://github.com/tt-a1i/hive/blob/main/.github/workflows/ci.yml)运行。
 
 ## 状态
 

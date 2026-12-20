@@ -64,7 +64,7 @@ describe('npm package tarball', () => {
     expect(paths.some((path) => path.endsWith('.map'))).toBe(false)
     expect(paths).not.toContain('AGENTS.md')
     expect(paths).not.toContain('CLAUDE.md')
-    expect(paths).not.toContain('TODO.md')
+    expect(paths.some((path) => path.startsWith('docs/'))).toBe(false)
     expect(paths).not.toContain('bin/team')
   }, 30_000)
 

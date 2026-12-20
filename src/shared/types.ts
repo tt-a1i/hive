@@ -85,8 +85,7 @@ export interface TeamListItem {
 
 /**
  * Wire payload shape for /api/workspaces/:id/team and worker-creation responses.
- * Per AGENTS.md §8 + spec §3.3 line 162-179, HTTP JSON is snake_case.
- * Internal TS code uses TeamListItem (camelCase); serializers/deserializers convert.
+ * Serializers convert between snake_case JSON and the internal TeamListItem.
  */
 export interface TeamListOpenDispatchPayload {
   id: string

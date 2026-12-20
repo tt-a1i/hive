@@ -57,11 +57,7 @@ const defaultDuration = (kind: ToastKind): number => {
   return 0
 }
 
-// Module-level monotonic counter. Toast ids live only inside the current page
-// session — collisions across page loads would still be uniquely-keyed by the
-// Date.now() suffix. Using a counter sidesteps the AGENTS.md §6 ban on
-// Math.random for ids and does not depend on a secure context the way
-// crypto.randomUUID does.
+// Toast keys need to be unique only within this page, including same-tick calls.
 let toastIdCounter = 0
 const generateId = (): string => {
   toastIdCounter += 1

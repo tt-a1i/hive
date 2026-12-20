@@ -1,4 +1,4 @@
-> Development, issues, pull requests, and releases are maintained in this repository, including the gateway source. The default branch can contain unreleased work; npm installs the latest published release. See [CONTRIBUTING.md](CONTRIBUTING.md) and [the release guide](docs/release.md). The BSL license is unchanged.
+> Development, issues, pull requests, and releases are maintained in this repository, including the gateway source. The default branch can contain unreleased work; npm installs the latest published release. See [CONTRIBUTING.md](https://github.com/tt-a1i/hive/blob/main/CONTRIBUTING.md) and [the release guide](https://github.com/tt-a1i/hive/blob/main/docs/release.md). The BSL license is unchanged.
 
 <p align="center">
   <img src="./assets/logo.png" width="120" alt="Hive logo" />
@@ -170,8 +170,11 @@ First-run flow:
 4. Add workers from the Team Members panel.
 5. Ask the Orchestrator to delegate work. It sends tasks with
    `team send <worker-name> "<task>"`, which starts a configured worker on demand.
-   A worker can use `team ask "<question>"` to wait for a decision. The Orchestrator
-   answers with `team reply <question-id> "<answer>"`, and the worker uses `team report` when done.
+   A worker can use `team ask "<question>"` to wait up to 60 seconds for a decision.
+   The Orchestrator answers with `team reply <question-id> "<answer>"`.
+   The worker uses `team report` when done.
+   When new input arrives, the worker reads `team messages --dispatch <id>` and
+   includes `--seen <required_seen_seq>` in the report after considering it.
 
 For stronger automation, enable the experimental **Workflows** toggle in
 settings. The Orchestrator can then author and run multi-agent workflows that
@@ -192,13 +195,13 @@ Hive runtime
   SQLite metadata, PTY lifecycle, task dispatch
           |
           +-- Orchestrator PTY
-          |     can call: team send, team list, team report
+          |     team send, team list, team reply, team cancel
           |
           +-- Worker PTY
-          |     can call: team report
+          |     team ask, team reply, team report
           |
           +-- Worker PTY
-                can call: team report
+                team ask, team reply, team report
 
 Workspace task graph:
   <workspace>/.hive/tasks.md
@@ -308,7 +311,7 @@ A few things to be clear about:
   paired phone can't approve new devices on its own. Devices can be revoked at
   any time.
 
-See [docs/remote-access.md](docs/remote-access.md) for the full enable,
+See [docs/remote-access.md](https://github.com/tt-a1i/hive/blob/main/docs/remote-access.md) for the full enable,
 login (`hive remote login`), pairing, revoke, and self-host-gateway walkthrough.
 
 ## Platform Support
@@ -317,7 +320,7 @@ login (`hive remote login`), pairing, revoke, and self-host-gateway walkthrough.
 | --- | --- | --- |
 | macOS | Tier 1 | Main development and release verification target. |
 | Linux | Tier 1 | CI verified. Native folder picking expects `zenity`; manual path entry works without it. |
-| Windows | Tier 2 | Native, no WSL required. CI runs `pnpm test:windows`, packaged-install smoke, and `pnpm compat:cli:report` on `windows-latest` to catch SQLite / PTY runtime failures. Workspace selection uses Hive's in-browser server filesystem picker by default, starting at "This PC" so other drives are visible; the package includes `team.cmd`. |
+| Windows | Tier 2 | Native, no WSL required. CI checks packaged installs on Windows. The extended matrix runs `pnpm test:windows`. Workspace selection uses Hive's in-browser server filesystem picker by default, starting at "This PC" so other drives are visible; the package includes `team.cmd`. |
 
 Supported binary targets are macOS, Windows, and glibc Linux on x64 or arm64.
 Use Node.js 22.18+ (22.x), or 24+. SQLite is provided by Node; PTY binaries are
@@ -348,7 +351,7 @@ Read [SECURITY.md](SECURITY.md) before using Hive with sensitive repositories.
 
 | Data | Location |
 | --- | --- |
-| Runtime metadata | Windows: `%APPDATA%\hive`; macOS / Linux: `~/.config/hive`; or `$HIVE_DATA_DIR` |
+| Runtime metadata | Windows: `%APPDATA%\hive`; macOS / Linux: `$XDG_CONFIG_HOME/hive` (default `~/.config/hive`); or `$HIVE_DATA_DIR` |
 | Workspace tasks | `<workspace>/.hive/tasks.md` |
 | Internal `team` command | Packaged under `dist/bin/`, injected into PTYs |
 | Web UI assets | Served by the runtime from the packaged `web/dist` build |
@@ -399,26 +402,31 @@ from disk, or `Keep Local` to keep the editor contents and save again.
 
 **Worker appears stuck in `working`**
 
-Hive does not guess task completion from process activity. Workers move back to
-`idle` when they call `team report`. If a worker is blocked, stop or restart it
-from the UI.
+Check the worker's pending dispatches with `team list` in the Orchestrator PTY.
+A running worker returns to `idle` when a report or cancellation closes its last
+pending dispatch. Silence in the terminal leaves the task open. If the worker is
+blocked, you can stop or restart it from the UI.
 
 ## Development
 
 ```bash
-pnpm install
+pnpm install --frozen-lockfile
 pnpm dev
 ```
 
 Development mode runs the runtime on `127.0.0.1:9483`; Vite runs on
 `127.0.0.1:5180` and proxies API and WebSocket traffic to the runtime.
 
-Useful checks:
+For a live check of member replies and desktop terminal input, run the following
+commands. The terminal check needs Chrome or Chromium. Set `CHROME_PATH` if it
+is installed in a custom location. See [CONTRIBUTING.md](https://github.com/tt-a1i/hive/blob/main/CONTRIBUTING.md) for
+test selection and PR checks.
 
 ```bash
 pnpm check
-pnpm build
-pnpm test
+pnpm exec tsc --noEmit
+pnpm test tests/cli/team-event-guidance.test.ts
+pnpm test:terminal-input
 ```
 
 Production-style local run:
@@ -439,11 +447,13 @@ Maintainer dry run:
 pnpm release:dry
 ```
 
-See [docs/release.md](docs/release.md) for the full tagged release checklist,
+See [docs/release.md](https://github.com/tt-a1i/hive/blob/main/docs/release.md) for the full tagged release checklist,
 including manual Windows smoke steps.
 
-Tag pushes matching `v*` run the GitHub Actions release workflow. The workflow
-verifies macOS, Ubuntu, and Windows, then publishes to npm with `NPM_TOKEN`.
+A `v*` tag triggers the [release workflow](https://github.com/tt-a1i/hive/blob/main/.github/workflows/release.yml).
+It checks the tag, package version and changelog on Ubuntu, then publishes the
+verified tarball to npm. The [CI workflow](https://github.com/tt-a1i/hive/blob/main/.github/workflows/ci.yml)
+runs the cross-platform checks separately.
 
 ## Status
 
