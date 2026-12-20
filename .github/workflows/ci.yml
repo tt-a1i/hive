@@ -78,8 +78,17 @@ jobs:
           fi
           node scripts/check-engineering.mjs --base "$CI_BASE_SHA"
       - run: pnpm check
-      - run: pnpm exec tsc --noEmit
-      - run: pnpm build
+      - name: Typecheck and build
+        shell: bash
+        run: |
+          pnpm exec tsc --noEmit &
+          types=$!
+          pnpm build &
+          build=$!
+          status=0
+          wait "$types" || status=1
+          wait "$build" || status=1
+          exit "$status"
       - name: Pack once for tests and platforms
         if: needs.plan.outputs.native == 'true' || needs.plan.outputs.tests == 'true'
         run: |
@@ -150,6 +159,7 @@ jobs:
           cp -R package/web/dist web/
       - name: Run affected tests or a full-suite shard
         env:
+          HIVE_CI_PARALLEL_RUNTIME: '1'
           CI_FULL: ${{ needs.plan.outputs.full }}
           CI_TEST_INPUTS: ${{ needs.plan.outputs.inputs }}
           CI_TEST_SHARD: ${{ needs.plan.outputs.full == 'true' && format('{0}/{1}', matrix.shard, strategy.job-total) || '' }}

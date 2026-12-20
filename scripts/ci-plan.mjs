@@ -41,7 +41,7 @@ export function createPlan({ files, forced = false, exists, oldPackageInput, new
   for (const file of relevant) {
     if ((file.startsWith('src/') || file.startsWith('web/src/')) && !exists(file)) full = true
     if (file.startsWith('scripts/') && !Object.hasOwn(scriptTests, file)) full = true
-    if (file === '.github/workflows/ci.yml') full = true
+    if (file === '.github/workflows/ci.yml' || file.startsWith('tests/setup/')) full = true
     if (file === 'package.json') {
       const oldPackage = structuredClone(oldPackageInput)
       const newPackage = structuredClone(newPackageInput)
