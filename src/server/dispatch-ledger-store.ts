@@ -236,16 +236,14 @@ export const createDispatchLedgerStore = (db: Database) => {
     return result.changes === 1
   }
 
-  /** Inverse of claimQueuedDispatch for replay failures: the write never
-   *  reached a live PTY (PtyInactive), so the dispatch goes back to parked
-   *  instead of being cancelled — the next worker start retries it. Only a
-   *  still-'submitted' row can be reparked (a report/cancel wins). */
+  /** Release an unconfirmed claim for retry. A delivery stamp, report or
+   * cancellation committed since the caller's scan must always win. */
   const reparkClaimedDispatch = (dispatchId: string): boolean => {
     const result = db
       .prepare(
         `UPDATE dispatches
-         SET status = 'queued', submitted_at = NULL, delivered_at = NULL, dispatch_payload_bytes = NULL
-         WHERE id = ? AND status = 'submitted'`
+         SET status = 'queued', submitted_at = NULL, dispatch_payload_bytes = NULL
+         WHERE id = ? AND status = 'submitted' AND delivered_at IS NULL`
       )
       .run(dispatchId)
     return result.changes === 1

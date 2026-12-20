@@ -1,7 +1,8 @@
 import type { TeamListItem } from '../shared/types.js'
 import { InboxWriteError } from './agent-inbox.js'
 import type { AgentRuntime } from './agent-runtime.js'
-import { buildOrchestratorReportPayload, type SendPromptWrite } from './agent-stdin-dispatcher.js'
+import { buildOrchestratorReportPayload } from './agent-stdin-dispatcher.js'
+import { createDispatchDelivery } from './dispatch-delivery.js'
 import type { DispatchRecord } from './dispatch-ledger-store.js'
 import { FEATURE_FLAGS_ALL_OFF, type FeatureFlags } from './feature-flags.js'
 import { escapeHiveEnvelopeText } from './hive-envelope-escape.js'
@@ -241,27 +242,14 @@ export const createTeamOperations = ({
   const flags = () => getFlags?.() ?? FEATURE_FLAGS_ALL_OFF
   const runMutation = runDataMutation ?? ((mutation: () => void) => mutation())
   const runtimeClosing = () => isRuntimeClosing?.() === true
-  const recordDispatchDelivery = (dispatchId: string, delivery: SendPromptWrite) => {
-    if (!markDispatchDelivered) return
-    // Stamp delivery when the PTY write actually completes, not when it is
-    // queued: the prompt-readiness wait in between is the injection latency
-    // this metric exists to expose. Write failures are handled by the caller.
-    void delivery.write.then(
-      (written) => {
-        if (!written || runtimeClosing()) return
-        try {
-          markDispatchDelivered({
-            deliveredAt: Date.now(),
-            dispatchId,
-            dispatchPayloadBytes: delivery.payloadBytes,
-          })
-        } catch (error) {
-          console.error('[hive] swallowed:collaborationMetrics.dispatchWrite', error)
-        }
-      },
-      () => {}
-    )
-  }
+  const delivery = createDispatchDelivery({
+    agentRuntime,
+    findOpenDispatchById,
+    markDispatchDelivered,
+    reparkClaimedDispatch,
+    requiredSeenSeq,
+    runtimeClosing,
+  })
   const dismissEphemeralWhenIdle = (
     workspaceId: string,
     workerId: string,
@@ -433,19 +421,16 @@ export const createTeamOperations = ({
     return [...targetAgentIds]
   }
 
-  /** #33: deliver dispatches parked while their worker was stopped. Called on
-   *  worker run start (lifecycle) and after dispatchTask auto-starts a worker.
-   *  `claimQueuedDispatch` makes each delivery single-shot under races (UI
-   *  start vs auto-start send); failures compensate via
-   *  cancelUndeliveredDispatch and notify the issuer. Workflow dispatches are
-   *  excluded — the runner owns their lifecycle and its awaiters must not see
-   *  a late delivery after the run already ended. */
+  /** Startup also recovers unconfirmed submissions from earlier runs.
+   * Send and repeated startup scans can share the same live worker.
+   * Workflow dispatches remain the runner's responsibility. */
   const replayQueuedDispatches = (
     workspaceId: string,
     workerId: string,
     options: { beforeSequence?: number; createdBeforeMs?: number; excludeDispatchId?: string } = {}
   ) => {
-    if (!agentRuntime.getActiveRunByAgentId(workspaceId, workerId)) return
+    const run = agentRuntime.getActiveRunByAgentId(workspaceId, workerId)
+    if (!run) return
     const inReplayScope = (item: DispatchRecord) =>
       item.toAgentId === workerId &&
       item.workflowRunId === null &&
@@ -463,7 +448,7 @@ export const createTeamOperations = ({
           continue
         }
         try {
-          reparkClaimedDispatch(item.id)
+          delivery.recover(item.id, run)
         } catch (reparkError) {
           console.error('[hive] swallowed:teamReplay.reparkSubmitted', reparkError)
         }
@@ -521,24 +506,9 @@ export const createTeamOperations = ({
           // Issuer gone; the default label is still actionable for the worker.
         }
       }
-      try {
-        const writePrompt = agentRuntime.writeSendPrompt(
-          workspaceId,
-          workerId,
-          item.id,
-          senderName,
-          worker.description,
-          item.text,
-          requiredSeenSeq?.(item.id, workerId) ?? 0,
-          {
-            beforeWrite: () => findOpenDispatchById(workspaceId, item.id)?.status === 'submitted',
-          }
-        )
-        recordDispatchDelivery(item.id, writePrompt)
-        void writePrompt.write.catch((error) => failDispatch(item, error))
-      } catch (error) {
+      delivery.writeClaimed(run, item, senderName, worker.description, (error) =>
         failDispatch(item, error)
-      }
+      )
     }
   }
 
@@ -582,7 +552,8 @@ export const createTeamOperations = ({
       if (input.stepIndex !== undefined) dispatchInput.stepIndex = input.stepIndex
       if (input.phase !== undefined) dispatchInput.phase = input.phase
       if (input.label !== undefined) dispatchInput.label = input.label
-      dispatch = createDispatch(dispatchInput)
+      const task = createDispatch(dispatchInput)
+      dispatch = task
       recordProtocolEvent?.('send')
       const dispatchId = dispatch.id
 
@@ -613,11 +584,16 @@ export const createTeamOperations = ({
           if (error instanceof InboxWriteError) {
             // No PTY bytes were written. Keep the accepted responsibility and
             // its send evidence queued so the next explicit start can replay it.
-            reparkClaimedDispatch(dispatchId)
-            console.error(
-              '[hive] dispatch inbox write failed; responsibility remains queued',
-              error
-            )
+            try {
+              if (reparkClaimedDispatch(dispatchId)) {
+                console.error(
+                  '[hive] dispatch inbox write failed; responsibility remains queued',
+                  error
+                )
+              }
+            } catch (reparkError) {
+              console.error('[hive] swallowed:teamDispatch.repark', reparkError)
+            }
             return
           }
           try {
@@ -635,27 +611,14 @@ export const createTeamOperations = ({
           }
           if (!isWorkflowDispatch) console.error('[hive] swallowed:teamDispatch.writePrompt', error)
         }
-        const writeClaimedDispatch = (currentWorker: typeof worker) => {
-          try {
-            const writePrompt = agentRuntime.writeSendPrompt(
-              workspaceId,
-              workerId,
-              dispatchId,
-              sender.name,
-              currentWorker.description,
-              text,
-              requiredSeenSeq?.(dispatchId, workerId) ?? 0,
-              {
-                beforeWrite: () =>
-                  findOpenDispatchById(workspaceId, dispatchId)?.status === 'submitted',
-              }
-            )
-            recordDispatchDelivery(dispatchId, writePrompt)
-            void writePrompt.write.catch(failClaimedWrite)
-          } catch (error) {
-            failClaimedWrite(error)
-          }
-        }
+        const writeClaimedDispatch = (currentWorker: typeof worker) =>
+          delivery.writeClaimed(
+            activeRun,
+            task,
+            sender.name,
+            currentWorker.description,
+            failClaimedWrite
+          )
         const claimAndWriteDispatch = () => {
           const currentWorker = workspaceStore.getWorker(workspaceId, workerId)
           const claimed = claimQueuedDispatch(dispatchId)
@@ -669,9 +632,19 @@ export const createTeamOperations = ({
         if (deferUntilPostStartReady) {
           workspaceStore.markTaskDispatched(workspaceId, workerId)
           pendingMarked = true
+          // An earlier run may finish or reject startup after a replacement
+          // has taken over. Neither callback may settle the new run's work.
+          const queuedForThisStart = () => {
+            const live = agentRuntime.getActiveRunByAgentId(workspaceId, workerId)
+            if (!isWorkflowDispatch && live && live.runId !== activeRun?.runId) return
+            return listOpenWorkspaceDispatches(workspaceId).find(
+              (item) => item.id === dispatchId && item.status === 'queued'
+            )
+          }
           const cancelDeferredDispatch = (error: unknown) => {
             if (runtimeClosing()) return
             try {
+              if (!queuedForThisStart()) return
               cancelUndeliveredDispatch(
                 workspaceId,
                 workerId,
@@ -690,10 +663,8 @@ export const createTeamOperations = ({
           void deferUntilPostStartReady
             .then(() => {
               if (runtimeClosing()) return
-              const current = listOpenWorkspaceDispatches(workspaceId).find(
-                (item) => item.id === dispatchId
-              )
-              if (!current || current.status !== 'queued') return
+              const current = queuedForThisStart()
+              if (!current) return
               // Deliver older parked work first, but do not let later sends
               // jump ahead of this dispatch while a starting PTY settles.
               const replayOptions: { beforeSequence?: number; excludeDispatchId: string } = {

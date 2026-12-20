@@ -207,7 +207,7 @@ export const createAgentStdinDispatcher = ({
     text: string | (() => string | undefined),
     input: {
       requireActiveRun?: boolean
-      beforeWrite?: () => boolean
+      beforeWrite?: (run: LiveAgentRun) => boolean
       raw?: boolean
       onWrittenBytes?: (bytes: number) => void
       metadata?: InboxMessageMetadata | (() => InboxMessageMetadata)
@@ -230,7 +230,7 @@ export const createAgentStdinDispatcher = ({
       if (run.postStartInputReady && !run.startupReadyAt && readyRunId !== run.runId) {
         return run.postStartInputReady.then(() => writeWhenReady(run.runId))
       }
-      if (input.beforeWrite?.() === false) return Promise.resolve()
+      if (input.beforeWrite?.(run) === false) return Promise.resolve()
       const body = typeof text === 'function' ? text() : text
       if (body === undefined) return Promise.resolve()
       const payload = input.raw
@@ -303,7 +303,7 @@ export const createAgentStdinDispatcher = ({
     text: string | (() => string | undefined),
     input: {
       requireActiveRun?: boolean
-      beforeWrite?: () => boolean
+      beforeWrite?: (run: LiveAgentRun) => boolean
       raw?: boolean
       onWrittenBytes?: (bytes: number) => void
       metadata?: InboxMessageMetadata | (() => InboxMessageMetadata)
@@ -355,7 +355,7 @@ export const createAgentStdinDispatcher = ({
       workerDescription: string,
       text: string,
       requiredSeenSeq = 0,
-      input: { beforeWrite?: () => boolean } = {}
+      input: { beforeWrite?: (run: LiveAgentRun) => boolean } = {}
     ): SendPromptWrite {
       if (!resolveActiveRun(workspaceId, workerId)) {
         throw new PtyInactiveError(`No active run for agent: ${workerId}`)
@@ -380,8 +380,8 @@ export const createAgentStdinDispatcher = ({
       const write = writeToActiveAgentRun(workspaceId, workerId, payload, {
         requireActiveRun: true,
         raw: true,
-        beforeWrite: () => {
-          if (input.beforeWrite?.() === false) return false
+        beforeWrite: (run) => {
+          if (input.beforeWrite?.(run) === false) return false
           written = true
           return true
         },

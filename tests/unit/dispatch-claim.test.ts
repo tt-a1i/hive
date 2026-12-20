@@ -29,6 +29,24 @@ describe('claimQueuedDispatch (delivery single-shot under races)', () => {
     expect(after?.submittedAt).not.toBeNull()
   })
 
+  test('a stale recovery cannot reopen a confirmed delivery', () => {
+    const ledger = makeLedger()
+    const { id, workspaceId } = ledger.createDispatch({
+      text: 'once',
+      toAgentId: 'worker-1',
+      workspaceId: 'ws-1',
+    })
+    expect(ledger.claimQueuedDispatch(id)).toBe(true)
+    ledger.markDelivered({ dispatchId: id, deliveredAt: 123, dispatchPayloadBytes: 42 })
+    expect(ledger.reparkClaimedDispatch(id)).toBe(false)
+    expect(ledger.claimQueuedDispatch(id)).toBe(false)
+    expect(ledger.getDispatch(workspaceId, id)).toMatchObject({
+      status: 'submitted',
+      deliveredAt: 123,
+      dispatchPayloadBytes: 42,
+    })
+  })
+
   test('a reported or cancelled dispatch can never be re-claimed for delivery', () => {
     const ledger = makeLedger()
     const dispatch = ledger.createDispatch({

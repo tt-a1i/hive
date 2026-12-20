@@ -65,7 +65,8 @@ export interface AgentRuntime {
     workerDescription: string,
     text: string,
     requiredSeenSeq?: number,
-    input?: { beforeWrite?: () => boolean }
+    // The queue re-resolves the actual run when input reaches its head.
+    input?: { beforeWrite?: (run: LiveAgentRun) => boolean }
   ) => SendPromptWrite
   writeCancelPrompt: (
     workspaceId: string,
