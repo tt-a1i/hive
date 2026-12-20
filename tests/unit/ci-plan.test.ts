@@ -199,6 +199,8 @@ test.each([
   'src/server/team-operations.ts',
   'src/server/workflow-script-worker.ts',
   '.github/workflows/ci.yml',
+  'tests/setup/runtime-env.ts',
+  'tests/setup/vitest.setup.ts',
 ])('high-risk %s changes keep full tests and platform validation', (file) => {
   expect(planChange({ [file]: 'export {}' })).toMatchObject({
     full: true,

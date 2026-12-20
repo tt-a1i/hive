@@ -310,6 +310,7 @@ describe('POST /api/workspaces autostart_orchestrator', () => {
       scriptPath,
       [
         "import { writeFileSync } from 'node:fs'",
+        "console.log('›')",
         `writeFileSync(${JSON.stringify(argsFile)}, process.argv.slice(2).join('\\n'))`,
         'setInterval(() => {}, 1000)',
       ].join('\n')
@@ -363,7 +364,7 @@ describe('POST /api/workspaces autostart_orchestrator', () => {
         '-e',
         `require('node:fs').writeFileSync(${JSON.stringify(
           portFile
-        )}, process.env.HIVE_PORT || ''); setInterval(() => {}, 1000)`,
+        )}, process.env.HIVE_PORT || ''); console.log('›'); setInterval(() => {}, 1000)`,
       ])
     )
 
@@ -398,7 +399,15 @@ describe('POST /api/workspaces autostart_orchestrator', () => {
     tempDirs.push(binDir)
     tempDirs.push(dataDir)
     const fakeCodex = join(binDir, 'codex')
-    writeFileSync(fakeCodex, ['#!/bin/sh', 'echo codex orchestrator up', 'sleep 60'].join('\n'))
+    writeFileSync(
+      fakeCodex,
+      [
+        '#!/bin/sh',
+        'if [ "$1" = --help ]; then exit 0; fi',
+        'echo codex orchestrator up',
+        'sleep 60',
+      ].join('\n')
+    )
     chmodSync(fakeCodex, 0o755)
     setEnv('PATH', `${binDir}${delimiter}${process.env.PATH ?? ''}`)
     const codexHome = mkdtempSync(join(tmpdir(), 'hive-codex-home-'))
@@ -515,6 +524,7 @@ describe('POST /api/workspaces autostart_orchestrator', () => {
         '#!/bin/sh',
         `printf '%s\\n' "$@" > "${shellArgsFile}"`,
         `printf '%s\\n' "$2" > "${shellCommandFile}"`,
+        'echo ›',
         'sleep 60',
       ].join('\n')
     )

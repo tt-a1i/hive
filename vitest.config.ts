@@ -22,11 +22,13 @@ const runtimeWebTests = [
 ].map((name) => `tests/web/${name}.test.tsx`)
 const setupFiles = ['./tests/setup/vitest.setup.ts']
 
+const parallelRuntime = process.env.HIVE_CI_PARALLEL_RUNTIME === '1'
+
 export default defineConfig({
   test: {
     maxWorkers: 4,
     minWorkers: 1,
-    poolOptions: { forks: { minForks: 1, maxForks: 1 } },
+    poolOptions: { forks: { minForks: 1, maxForks: parallelRuntime ? 3 : 1 } },
     testTimeout: 60_000,
     hookTimeout: 60_000,
     projects: [
@@ -55,7 +57,9 @@ export default defineConfig({
             'tests/integration/**/*.test.ts',
             ...runtimeWebTests,
           ],
-          setupFiles,
+          setupFiles: parallelRuntime
+            ? ['./tests/setup/runtime-env.ts', ...setupFiles]
+            : setupFiles,
           pool: 'forks',
           sequence: { groupOrder: 1 },
         },

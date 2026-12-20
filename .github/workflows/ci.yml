@@ -150,6 +150,7 @@ jobs:
           cp -R package/web/dist web/
       - name: Run affected tests or a full-suite shard
         env:
+          HIVE_CI_PARALLEL_RUNTIME: '1'
           CI_FULL: ${{ needs.plan.outputs.full }}
           CI_TEST_INPUTS: ${{ needs.plan.outputs.inputs }}
           CI_TEST_SHARD: ${{ needs.plan.outputs.full == 'true' && format('{0}/{1}', matrix.shard, strategy.job-total) || '' }}

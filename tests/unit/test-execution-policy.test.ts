@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { expect, test } from 'vitest'
 
-test('real runner parallelizes fast tests, serializes runtime tests, and keeps packaging opt-in', () => {
+test('runner isolates concurrent CI forks, keeps local runtime tests serial and packaging opt-in', () => {
   const root = mkdtempSync(join(tmpdir(), 'hive-execution-policy-'))
   try {
     for (const dir of [
@@ -29,6 +29,7 @@ test('real runner parallelizes fast tests, serializes runtime tests, and keeps p
       'vitest.config.ts',
       'scripts/run-tests.mjs',
       'tests/setup/vitest.setup.ts',
+      'tests/setup/runtime-env.ts',
     ]) {
       copyFileSync(resolve(file), join(root, file))
     }
@@ -81,6 +82,7 @@ test('serial ${id}',async()=>{
       spawnSync(process.execPath, ['scripts/run-tests.mjs', ...args], {
         cwd: root,
         encoding: 'utf8',
+        env: { ...process.env, HIVE_CI_PARALLEL_RUNTIME: '0' },
         timeout: 25_000,
       })
     const normal = run()
@@ -92,6 +94,42 @@ test('serial ${id}',async()=>{
     const environment = JSON.parse(readFileSync(join(root, 'a.env.json'), 'utf8'))
     expect(environment.home).toBe(join(environment.data, 'home'))
     expect(existsSync(environment.data)).toBe(false)
+    for (const [id, peer] of [
+      ['one', 'two'],
+      ['two', 'one'],
+    ]) {
+      writeFileSync(
+        join(root, `tests/server/${id}.test.ts`),
+        `
+import {test,expect} from 'vitest'
+import {existsSync,writeFileSync} from 'node:fs'
+import {setTimeout} from 'node:timers/promises'
+test('isolated ${id}', async()=>{
+  writeFileSync('${id}.json',JSON.stringify({pid: process.pid, data:process.env.HIVE_DATA_DIR,home:process.env.HOME,codex:process.env.CODEX_HOME,xdg:process.env.XDG_CONFIG_HOME}))
+  const deadline=Date.now()+5000
+  while(!existsSync('${peer}.json') && Date.now()<deadline) await setTimeout(10)
+  expect(existsSync('${peer}.json')).toBe(true)
+})`
+      )
+    }
+    const parallel = spawnSync(process.execPath, ['scripts/run-tests.mjs', 'tests/server'], {
+      cwd: root,
+      encoding: 'utf8',
+      timeout: 15000,
+      env: { ...process.env, HIVE_CI_PARALLEL_RUNTIME: '1' },
+    })
+    expect(parallel.status, parallel.stdout + parallel.stderr).toBe(0)
+    const info = (id: string) => JSON.parse(readFileSync(join(root, `${id}.json`), 'utf8'))
+    const a = info('one')
+    const b = info('two')
+    expect(a.pid).not.toBe(b.pid)
+    expect(a.data).not.toBe(b.data)
+    for (const item of [a, b]) {
+      expect(item.home).toBe(join(item.data, 'home'))
+      expect(item.codex).toBe(join(item.home, '.codex'))
+      expect(item.xdg).toBe(join(item.home, '.config'))
+      expect(existsSync(item.data)).toBe(false)
+    }
     const explicit = run('tests/integration/package-tarball.test.ts')
     expect(explicit.status, explicit.stdout + explicit.stderr).toBe(1)
     expect(explicit.stdout + explicit.stderr).toContain('explicit packaging failure')
