@@ -11,9 +11,6 @@ const EXITED_SHELL_RETENTION_MS = 5000
 export const getWorkspaceShellAgentId = (workspaceId: string): string =>
   `${workspaceId}${WORKSPACE_SHELL_SUFFIX}`
 
-export const isWorkspaceShellAgentId = (agentId: string): boolean =>
-  agentId.endsWith(WORKSPACE_SHELL_SUFFIX)
-
 const shouldUseLoginShell = (command: string) => {
   const name = basename(command).toLowerCase()
   return name === 'bash' || name === 'fish' || name === 'ksh' || name === 'zsh'
@@ -280,5 +277,3 @@ export const createWorkspaceShellRuntime = (agentManager: AgentManager | undefin
     },
   }
 }
-
-export type WorkspaceShellRuntime = ReturnType<typeof createWorkspaceShellRuntime>

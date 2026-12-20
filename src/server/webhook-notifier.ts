@@ -69,5 +69,3 @@ export const createWebhookNotifier = ({
   }
   return { notify }
 }
-
-export type WebhookNotifier = ReturnType<typeof createWebhookNotifier>

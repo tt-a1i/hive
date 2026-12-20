@@ -1,4 +1,4 @@
-import { closeSync, existsSync, openSync, readdirSync, readSync } from 'node:fs'
+import { closeSync, openSync, readdirSync, readSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, join, posix, win32 } from 'node:path'
 
@@ -265,6 +265,3 @@ export const captureCodexSessionId = async (
       : {}),
   })
 }
-
-export const codexSessionStoreExists = (codexHome = getDefaultCodexHome()) =>
-  existsSync(join(codexHome, 'sessions'))
