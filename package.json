@@ -68,6 +68,7 @@
     "sync:marketplace": "node scripts/sync-marketplace.mjs",
     "test": "node scripts/run-tests.mjs",
     "test:mobile-e2e": "node scripts/validate-mobile-runtime-e2e.mjs",
+    "test:terminal-input": "node scripts/validate-terminal-input.mjs",
     "test:switch-layout": "node scripts/validate-settings-switch-layout.mjs",
     "test:windows": "node scripts/run-windows-tests.mjs",
     "test:watch": "node scripts/run-tests.mjs --watch"
