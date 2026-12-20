@@ -2,10 +2,10 @@ import type { DispatchMessageRecord } from '../shared/team-collaboration.js'
 import { buildDispatchQuestionReplyCommand } from './dispatch-message-reply.js'
 import {
   escapeHiveEnvelopeAttribute as attribute,
+  fitsInlineMessage,
+  isSingleLine,
   escapeHiveEnvelopeText as text,
-} from './hive-envelope-escape.js'
-
-const INLINE_MESSAGE_MAX_CHARS = 400
+} from './hive-envelope.js'
 
 export const formatRequiredSeenSeqAdvice = (dispatchId: string, requiredSeenSeq: number) =>
   `Read \`team messages --dispatch ${dispatchId}\` in full before reporting and use \`--seen ${requiredSeenSeq}\` only after accounting for every inbound message through that watermark.`
@@ -18,7 +18,7 @@ export const buildDispatchMessagePayload = (
   const toOrchestrator = message.recipientAgentId === `${message.workspaceId}:orchestrator`
   const needsSeenSeq = !toOrchestrator && requiredSeenSeq > 0
 
-  if (!/[\r\n]/.test(message.text)) {
+  if (isSingleLine(message.text)) {
     const replySuffix =
       message.kind === 'question' && replyCommand ? ` | Reply: ${replyCommand}` : ''
     const seenSuffix = needsSeenSeq
@@ -29,7 +29,7 @@ export const buildDispatchMessagePayload = (
       : ''
     const replyToAttr = message.replyTo ? ` reply_to:${text(message.replyTo)}` : ''
     const inline = `<hive-message kind="${attribute(message.kind)}" message="${attribute(message.id)}" dispatch="${attribute(message.dispatchId)}">from:${text(message.fromAgentId)} #${message.sequence}${sourceSuffix}${replyToAttr} | ${text(message.text)}${replySuffix}${seenSuffix}</hive-message>`
-    if (inline.length <= INLINE_MESSAGE_MAX_CHARS) return inline
+    if (fitsInlineMessage(inline)) return inline
   }
 
   const requiredSeenLines = needsSeenSeq

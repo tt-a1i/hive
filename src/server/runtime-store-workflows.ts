@@ -1,5 +1,5 @@
 import { resolveCommandPresetLaunchConfig } from './agent-launch-resolver.js'
-import { escapeHiveEnvelopeText } from './hive-envelope-escape.js'
+import { escapeHiveEnvelopeText } from './hive-envelope.js'
 import type { RuntimeStore } from './runtime-store-contract.js'
 import type { RuntimeStoreServices } from './runtime-store-helpers.js'
 import { readWorkflowCliPolicy, WORKFLOW_CLI_POLICY_KEY } from './workflow-cli-policy.js'

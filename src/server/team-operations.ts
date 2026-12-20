@@ -5,7 +5,7 @@ import { buildOrchestratorReportPayload } from './agent-stdin-dispatcher.js'
 import { createDispatchDelivery } from './dispatch-delivery.js'
 import type { DispatchRecord } from './dispatch-ledger-store.js'
 import { FEATURE_FLAGS_ALL_OFF, type FeatureFlags } from './feature-flags.js'
-import { escapeHiveEnvelopeText } from './hive-envelope-escape.js'
+import { buildSystemReminderPayload } from './hive-envelope.js'
 import { ConflictError, PromptReadinessTimeoutError } from './http-errors.js'
 import type { MessageLogHandle, MessageLogRecord } from './message-log-store.js'
 import { createReportOutboxDelivery } from './report-outbox-delivery.js'
@@ -342,15 +342,6 @@ export const createTeamOperations = ({
     }
   }
 
-  const buildIssuerSystemReminderPayload = (text: string) => {
-    const escaped = escapeHiveEnvelopeText(text)
-    if (!/[\r\n]/.test(text)) {
-      const inline = `<hive-system-reminder>${escaped}</hive-system-reminder>`
-      if (inline.length <= 400) return inline
-    }
-    return `<hive-system-reminder>\n${escaped}\n</hive-system-reminder>\n`
-  }
-
   /** Issuer notification that survives the issuer being down: try the live
    *  PTY first; if the issuer has no active run (or the write rejects), park
    *  the notice in the report outbox — it drains on the issuer's next
@@ -363,7 +354,7 @@ export const createTeamOperations = ({
     dispatchId: string,
     text: string
   ) => {
-    const payload = buildIssuerSystemReminderPayload(text)
+    const payload = buildSystemReminderPayload(text)
     const park = () => {
       try {
         reportOutbox.enqueue({
@@ -412,7 +403,7 @@ export const createTeamOperations = ({
         workspaceId,
         targetAgentId: item.fromAgentId,
         dispatchId: item.id,
-        payload: buildIssuerSystemReminderPayload(
+        payload: buildSystemReminderPayload(
           `Dispatch ${item.id} to @${workerName} was DROPPED: ${reason}. ` +
             'It will not run and cannot be reported — re-dispatch the task to another worker if it still matters.'
         ),

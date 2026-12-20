@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { chmodSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { fitsInlineMessage } from './hive-envelope.js'
 
 export class InboxWriteError extends Error {
   constructor(cause: unknown) {
@@ -35,7 +36,7 @@ export const createAgentInbox = (dataDir?: string) => {
         metadata.dispatchIds?.some((id) => !/^[a-zA-Z0-9_-]+$/.test(id))
       )
         throw new Error('Invalid inbox metadata')
-      if (payload.length <= 400 && !/[\p{Cc}\u2028\u2029]/u.test(payload)) return payload
+      if (fitsInlineMessage(payload) && !/[\p{Cc}\u2028\u2029]/u.test(payload)) return payload
       const directory = workspacePath(workspaceId)
       const id = randomUUID()
       const path = join(directory, `${id}.md`)

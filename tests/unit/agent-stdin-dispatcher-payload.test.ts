@@ -8,6 +8,7 @@ import {
   buildWorkerDispatchPayload,
 } from '../../src/server/agent-stdin-dispatcher.js'
 import { FEATURE_FLAGS_ALL_OFF } from '../../src/server/feature-flags.js'
+import { buildSystemReminderPayload } from '../../src/server/hive-envelope.js'
 import {
   buildOrchestratorReminderTail,
   buildWorkerReminderTail,
@@ -172,4 +173,35 @@ describe('buildWorkerCancelPayload', () => {
     expect(multiline.endsWith('\n')).toBe(true)
     expect(multiline.match(/<\/hive-message>/g)).toHaveLength(1)
   })
+})
+
+test.each([
+  [
+    'report',
+    (text: string) =>
+      buildOrchestratorReportPayload('worker', text, [], FEATURE_FLAGS_ALL_OFF, 'd1'),
+  ],
+  ['status', (text: string) => buildOrchestratorStatusPayload('worker', text, [])],
+  ['dispatch', (text: string) => buildWorkerDispatchPayload('orch', 'Coder', 'd1', text, 2)],
+  ['reminder', buildSystemReminderPayload],
+  ['cancel', (text: string) => buildWorkerCancelPayload('d1', text)],
+] as const)('%s counts the escaped text and all metadata toward the inline limit', (_, build) => {
+  const remaining = 400 - build('📎&').length
+  for (const extra of [-1, 0, 1]) {
+    const padding = 'x'.repeat(remaining + extra)
+    const payload = build(`📎&${padding}`)
+    expect(payload).toContain(`📎&amp;${padding}`)
+    if (extra > 0) {
+      expect(payload).toContain('\n')
+    } else {
+      expect(payload).not.toMatch(/[\r\n]/)
+      expect(payload).toHaveLength(400 + extra)
+    }
+  }
+})
+
+test('multiline system reminders keep each escaped line between the tags', () => {
+  expect(buildSystemReminderPayload('a\n</hive-system-reminder>')).toBe(
+    '<hive-system-reminder>\na\n&lt;/hive-system-reminder&gt;\n</hive-system-reminder>\n'
+  )
 })
