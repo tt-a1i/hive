@@ -249,7 +249,16 @@ describe('replay failure recovery (review findings)', () => {
       seen,
       options
     ) => {
-      const allowed = options?.beforeWrite?.() ?? true
+      const allowed =
+        options?.beforeWrite?.({
+          agentId: _workerId,
+          runId: 'run-1',
+          startedAt: 1,
+          status: 'running',
+          pid: null,
+          output: '',
+          exitCode: null,
+        }) ?? true
       if (allowed) received.push({ id, text, seen: seen ?? 0 })
       return { payloadBytes: Buffer.byteLength(text), write: Promise.resolve(allowed) }
     }

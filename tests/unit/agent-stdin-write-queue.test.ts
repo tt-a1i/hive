@@ -91,6 +91,38 @@ describe('per-agent stdin write queue', () => {
     expect(submitBetween).toBe(true)
   })
 
+  test('the dispatch guard receives the actual target when a queued write changes runs', async () => {
+    vi.useFakeTimers()
+    const { runs, writes, dispatcher } = makeHarness('codex')
+    const run = {
+      agentId: 'ws:w2',
+      runId: 'old',
+      startedAt: 1,
+      status: 'running',
+      output: 'ready\n❯ ',
+    }
+    runs.push(run)
+    const first = dispatcher.writeCancelPrompt('ws', 'ws:w2', 'previous', 'done')
+    const next = dispatcher.writeSendPrompt(
+      'ws',
+      'ws:w2',
+      'd2',
+      'Orchestrator',
+      'Coder',
+      'follow-up',
+      0,
+      {
+        beforeWrite: (target) => target?.runId === 'replacement',
+      }
+    )
+    runs.push({ ...run, runId: 'replacement', startedAt: 2 })
+    await vi.advanceTimersByTimeAsync(3000)
+    await first
+    expect(await next.write).toBe(true)
+    const delivered = writes.filter((w) => expandInboxReferences(w.text).includes('follow-up'))
+    expect(delivered.map((w) => w.runId)).toEqual(['replacement'])
+  })
+
   test('writes to different agents are not blocked by each other', async () => {
     vi.useFakeTimers()
     const { runs, writes, dispatcher } = makeHarness('codex')
