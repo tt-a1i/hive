@@ -57,13 +57,12 @@ export interface TeamListItem {
   /** Optional user-uploaded avatar. When absent/null, the UI uses the CLI preset logo or role icon. */
   avatar?: string | null
   /**
-   * Last raw line printed to the worker's PTY. Kept as non-authoritative UI context only —
-   * not a worker reply. Real replies arrive as [Hive 系统消息] entries on orchestrator stdin.
+   * Last PTY line for display only. It cannot establish a reply or task completion.
    */
   lastPtyLine?: string
   /**
    * Built-in command preset this worker was launched with. Drives the worker
-   * card's CLI logo (§6.4). Undefined when the worker was created without
+   * card's CLI logo. Undefined when the worker was created without
    * picking a preset, or when the launch config row references a custom command
    * — in that case the UI falls back to the role-letter avatar.
    */

@@ -270,7 +270,7 @@ export const createAgentRunStarter =
         workspace,
       })
       tokenRegistry.revokeIfMatches(agentId, token)
-      // Ensure §12 three-state: failed spawn must flip AgentSummary to stopped.
+      // Failed spawn must leave the agent stopped.
       onAgentExit(workspace.id, agentId, {
         runId: run.runId,
         exitCode: run.exitCode,
