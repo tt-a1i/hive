@@ -87,17 +87,17 @@ default stays shared; `team spawn` and persistent members never get worktrees.
 
 Agents have exactly three states — `working`, `idle`, `stopped` — and the state
 machine is driven only by protocol events: `team send` moves a worker to
-`working`; `team report` (or `cancel`) moves it back to `idle`; a PTY exit makes
-it `stopped`. There is no timeout, no liveness ping, no "is it stuck?" heuristic.
+`working`. Reporting or cancelling the last pending dispatch returns a live
+worker to `idle`. A PTY exit makes it `stopped`. No timeout or heartbeat decides
+whether the agent has finished.
 
 This looks like a missing feature until you try to build it. Guessing completion
 from process activity or output silence is unreliable for CLI agents — a long
 think, a slow build, and a genuinely stuck agent all look identical from the
 outside. Any heuristic we picked would either nag on healthy long tasks or
 falsely reassure on dead ones. So a stuck agent simply keeps showing `working`,
-and **you** decide it's stuck and hit Stop or Restart. The contract is explicit:
-a worker is done only when it calls `team report`. We would rather show you the
-honest raw state than a confident wrong guess.
+and **you** decide it's stuck and hit Stop or Restart. A worker reports each result
+explicitly. The orchestrator evaluates that result.
 
 ---
 

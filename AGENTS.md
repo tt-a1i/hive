@@ -6,7 +6,7 @@ Hive 是浏览器中的本地 CLI agent 协作工作台：Orchestrator 与 Worke
 
 `tt-a1i/hive` 是唯一开发、Issue、PR 和发版仓库，包含未发布实现及独立部署的 `gateway/`。源码公开不改变 BSL 许可证；运行数据、密钥和个人调试产物放在仓库外。
 
-文档冲突按以下顺序处理；现行规范仍模糊时先问用户，不自行改变协议：
+文档冲突按以下顺序处理。保留现行协议，只有证据不足且不同选择会改变用户可见行为或权限时，才需要用户裁决。
 
 1. 本文件：工程与验证约束。
 2. 专题现行规范：[CONTEXT.md](CONTEXT.md) 定义术语；[设计决策](docs/design-decisions.md) 定义架构边界；[任务内协作修订](docs/superpowers/specs/2026-09-05-task-collaboration.md) 定义派单、交流与水位协议。
@@ -17,8 +17,8 @@ Hive 是浏览器中的本地 CLI agent 协作工作台：Orchestrator 与 Worke
 
 - 修改协作协议、角色提示、投递、报告或恢复前，读任务内协作修订与 `CONTEXT.md`。
 - 修改 Remote / `gateway/`、远程终端或加密桥接前，读设计决策与 [远程访问](docs/remote-access.md)；部署前再读 [部署手册](docs/deploy-runbook.md)。
-- 发版前读 [发版手册](docs/release.md)。创建、分拣或标记 GitHub Issue 前读 [Issue tracker](docs/agents/issue-tracker.md) 与 [Triage labels](docs/agents/triage-labels.md)。
-- 领域术语或设计决策改动读 [领域文档指引](docs/agents/domain.md)。深度审查按下方触发条件读 [审查流程](docs/agents/milestone-review.md)。
+- 发版前读 [发版手册](docs/release.md)。分诊用本仓库的实际 Issue 和[现有标签](https://github.com/tt-a1i/hive/labels)。安全问题按 [SECURITY.md](SECURITY.md) 私下报告。
+- 术语与架构决策分别更新 `CONTEXT.md` 和 `docs/design-decisions.md`。
 
 ## 新功能准入：真实问题三问
 
@@ -50,12 +50,12 @@ Hive 是浏览器中的本地 CLI agent 协作工作台：Orchestrator 与 Worke
 - SQLite 使用 `src/server/sqlite.ts` 的 `node:sqlite` 封装；`better-sqlite3` 仅用于历史驱动兼容测试。
 - Schema 变更统一在 `src/server/sqlite-schema.ts` 注册版本迁移并维护 `schema_version`，不在各 store 的业务路径自行 ALTER。禁止无迁移 drop+recreate 丢历史；有意退役表也必须说明数据影响、备份/回退步骤，并验证旧库升级（含 `tests/unit/sqlite.test.ts` 与 legacy 驱动校验）。
 - HTTP 路由按领域使用 `RouteDefinition[]` 注册，不继续堆 `if + 正则` 分发。
-- 新源码文件目标 ≤400 行，硬门禁为 >500 行。对 >600 行的存量文件添加功能时，新增职责拆入独立模块，不能通过泛化 helpers 继续堆砌；小修允许不增长。增量门禁阻止超过 600 行的文件净增长，按职责审查仍不可省。
-- 静态门禁运行 `node scripts/check-engineering.mjs`，默认相对 HEAD；CI 用 `--base <PR-base-SHA>`。检查 PTY mock、随机 ID 语法及源码行数增长。它不能证明迁移安全、覆盖所有动态 stub 或替代行为测试。
+- 新源码文件目标 ≤400 行。大文件的新增职责拆入独立模块，不用泛化 helpers 继续堆砌。
+- 静态门禁运行 `node scripts/check-engineering.mjs`，默认相对 HEAD；CI 用 `--base <PR-base-SHA>`。检查 PTY mock、随机 ID 语法及源码行数（新文件上限 500 行，超过 600 行的文件不可净增长）。它不能证明迁移安全、覆盖所有动态 stub 或替代行为测试。
 
 ## 风险分层验证
 
-所有 Vitest 测试经 `pnpm test <file...>`（`scripts/run-tests.mjs`）运行，隔离 `HIVE_DATA_DIR`、HOME 与 CLI 配置目录并清理进程组。禁止裸跑 vitest 或 `pnpm exec vitest`；监听模式用 `pnpm test <file> --watch`。
+桌面项目的 Vitest 测试经 `pnpm test <file...>`（`scripts/run-tests.mjs`）运行，隔离 `HIVE_DATA_DIR`、HOME 与 CLI 配置目录并清理进程组。禁止裸跑 vitest 或 `pnpm exec vitest`；监听模式用 `pnpm test <file> --watch`。独立的 gateway 使用 `pnpm -C gateway test`。
 
 - Vitest 的 `fast` project 用最多 4 个隔离线程并行跑单元与组件测试；`runtime` project 在其后用逐文件隔离、并发为 1 的进程池跑真服务/PTY 测试。新增启动真实后端的 Web 测试时，加入 `vitest.config.ts` 的 `runtimeWebTests`。通用开发与 CI 默认保留快池并行；平台专项确需全局串行时显式传参并说明。
 - 默认 `pnpm test` 排除重复的安装烟测 `tests/integration/package-tarball.test.ts`；需要时用 `pnpm test tests/integration/package-tarball.test.ts` 显式运行。发版仍执行 `pnpm release:dry`，CI 平台矩阵保留安装验证。
@@ -77,9 +77,11 @@ Hive 是浏览器中的本地 CLI agent 协作工作台：Orchestrator 与 Worke
 
 ## 审查与交付
 
+按本次任务约定的交付范围推进。已授权检查通过后合并的 PR，处理反馈、验证最新提交并核实合并结果，无需逐步重复确认。明确留审的草稿保持草稿。
+
 四人独立并行审查仅用于稳定大版本验收、核心协议或 Schema 架构重构，或用户显式要求深度互审；日常 bug、小功能、文档与样式调整不强制四人。触发时必须按 [审查流程](docs/agents/milestone-review.md) 完成全部维度及复审门槛。
 
-子代理只在独立并行或独立验证有收益时使用。模型按任务复杂度选择：常规实现/验证默认 `gpt-6.1-terra` medium；复杂跨模块诊断或实质正确性审查用 `gpt-6.1-sol` medium，显式偏好优先。`.codex/agents/*.toml` 保留角色职责，模型由调用方选择或继承，不锁定旧版本。
+模型按任务复杂度选择，常规实现/验证默认 `gpt-6.1-terra` medium；复杂跨模块诊断或实质正确性审查用 `gpt-6.1-sol` medium，显式偏好优先。`.codex/agents/*.toml` 保留角色职责，模型由调用方选择或继承，不锁定旧版本。
 
 在 Hive PTY 内只能经 Hive 协议编排：Orchestrator 优先用 `team review` 派独立审查，需自定义成员时用 `team spawn --ephemeral` + `team send`；Worker 用 `team report` 向 Orchestrator 提出协作需要。不得用 CLI 内建子代理替代，否则 Hive UI / stop / cancel 无法管理。
 

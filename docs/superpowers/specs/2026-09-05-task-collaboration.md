@@ -1,8 +1,6 @@
 # 面向工作的 Hive 协作
 
-状态：实施设计。用户已授权按会话确定的目标推进；实现、验证、真实 Agent 体验、发布分别记录，不以本文存在作为完成证据。
-
-当前实现通过 Hive PTY 内的 Orchestrator 和 Worker 执行下述协议。
+本文定义 Hive PTY 内 Orchestrator 与 Worker 的派单、交流、报告和恢复协议。
 
 ## 目标和边界
 
@@ -108,7 +106,7 @@ Orchestrator 也可以针对已 reported 成果提出 question；原作者仅能
 
 ## 迁移和回退
 
-数据库修改全部通过 schema_version migration。版本 41 保留 origin/main 官方外部控制器结构及收据机制；版本 42 增加关联派单、消息、水位、消息 outbox 和控制器 thread 关联；版本 43 仅刷新精确匹配旧中英文默认文本的内置 Orchestrator 模板。自定义/未知描述不覆盖，既有 Worker 描述不重写。Orchestrator 运行身份从当前默认规则构建。旧派单各自成为 root，现有结果、报告队列、状态和 CLI 行为在无新交流时保留。
+数据库修改全部通过 schema_version migration。版本 42 增加关联派单、消息、水位和消息 outbox，版本 43 仅刷新精确匹配旧中英文默认文本的内置 Orchestrator 模板。[版本 46](../../../src/server/sqlite-schema-v46.ts) 已退役旧的外部控制器与团队记忆，工作区使用内部 Orchestrator。自定义/未知描述不覆盖，既有 Worker 描述不重写。Orchestrator 运行身份从当前默认规则构建。旧派单各自成为 root，现有结果、报告队列、状态和 CLI 行为在无新交流时保留。
 
 新客户端遇旧服务端明确报能力不足，不把消息降级成 send。不可让旧二进制写入已启用新消息语义的数据库，否则旧 report 无法执行水位屏障；回退需先停止服务、保存新库快照，再恢复升级前一致备份与匹配二进制。不能通过 drop 新表悄悄丢历史。
 
@@ -120,13 +118,7 @@ Orchestrator 也可以针对已 reported 成果提出 question；原作者仅能
 
 报告区分观察、推断和未验证事项。审查发现给触发条件、证据、可观察影响与反证，不凑问题或无据评分。运行检查时记录命令、cwd、退出码与日志/产物路径，复用现有 artifacts。主控按风险复核。
 
-## 实施与验收
-
-见 [实施与验收计划](../plans/2026-09-05-task-collaboration.md)。分批仅划分依赖，最终目标包括提示、双向交流、受限直达、恢复和可见性，不以某个子批通过代替整体完成。
-
 ## 2026-09-08 提示与指南补充
-
-用户已授权改进提示传递和按需指引。保留上述权限、责任、报告水位与资源选择规则。
 
 - 内部 `team guide <topic>` 在存在 Hive 身份时调用 `POST /api/team/guide`，请求沿用 `project_id/from_agent_id/token` 并携带 `topic`。认证及工作区校验后，从当前 settings 生成指南，返回 `project_id/project_path/topic/guide`。目录切换不改变指南归属；身份缺失、不匹配或运行时错误不得静默退回本地文档。没有任何 Hive 身份时可读本地文档或通用帮助，明确为离线参考、当前能力未知。
 - workflow 创建自定义角色时保留用户模板 description；启动说明与成员资料使用同一值。为已支持 CLI 编写包装命令时应关联对应命令预设；任意可执行程序的 PTY 支持不等于其交互规则已适配。
@@ -134,14 +126,10 @@ Orchestrator 也可以针对已 reported 成果提出 question；原作者仅能
 - 事实缺口先读取当前上下文和证据，必要时询问相关责任人；范围、权限和归属冲突由主控决定。普通任务进度使用静默 progress。未答问题可查。
 - 工作流示例以交付物、证据和有界投入展示停止条件，不以空轮次数或票数代替验收。仓库贡献者审查要求仍仅用于开发 Hive。
 
-实施和验证记录见 [本轮计划](../plans/2026-09-08-collaboration-guidance.md)。
-
 ## 2026-10-23 问题恢复与短回复
 
-从独立协作实验分支提取便捷入口。用户授权基于最新 main 选择有价值的能力集成；本次不改变同 root 权限、责任生命周期、报告水位或存储版本。
-
 - `team reply Q (<text> | --stdin)`：服务端从已保存的问题推导反向路由，再执行既有消息写入鉴权；原 `message --kind answer --reply-to` 入口继续可用。普通投递与恢复中的回复提示使用短命令。
-- `team ask [--dispatch D] [--from-dispatch S] [--to orchestrator] (<text> | --stdin) [--wait 0..60]`：只写一次 question，保存后立即向 stderr 输出 ID。成员只有一个开放派单时可省略 D，直接向主控提问。有多个开放派单时须指定 D。默认使用本地 HTTP 长轮询，最多等 60 秒，并将答复输出到 stdout。显式 --wait 0 立即返回快照。Ctrl+C 或等待超时后可凭 ID 续查，不会重发或撤销问题。
+- `team ask [--dispatch D] [--from-dispatch S] [--to orchestrator] (<text> | --stdin) [--wait 0..60]`：只写一次 question，保存后立即向 stderr 输出 ID。成员只有一个开放派单时可省略 D，直接向主控提问。有多个开放派单时须指定 D。CLI 默认使用本地 HTTP 长轮询，等待上限为 60 秒，并将答复输出到 stdout。显式 --wait 0 立即返回快照。Ctrl+C 或等待超时后可凭 ID 续查，不会重发或撤销问题。
 - `team ask --resume Q [--wait 0..60]`：只读原问题。输出包含 question、answers、status、question_id、timed_out、resume；status 为 pending/answered/closed，是派生查询状态，不是新增持久状态机。wait=0 不宣称等待超时；读取失败仍报错，不编造成功快照。answered 只表示已有回答，不代表解决或验收。
 - `team ask --list [--dispatch D] [--before Q]`：仅查询当前认证成员发送的问题，每页最多 50 条，返回 next_before。用于写入回执丢失时找回 ID，找到后 resume，不能把丢回执当作未写入而盲目重发。
 - HTTP 入口为 POST `/api/team/ask`、`/api/team/reply`、`/api/team/question`、`/api/team/questions`，沿用身份字段、token 与既有角色鉴权；读取与回复使用 question_id。读取可传 wait_ms（0 至 60000 毫秒，HTTP 默认 0），历史列表使用 dispatch_id/before_id。问题读取仅向原发送者或接收者开放，回复继续检查取消、成员删除、历史责任边界。历史游标绑定当前工作区和发送者。

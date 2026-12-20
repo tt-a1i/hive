@@ -7,10 +7,8 @@ body:
       value: |
         Thanks for proposing an idea.
 
-        Hive is local-first and deliberately narrow on scope — see
-        [`docs/superpowers/specs/2026-04-18-hive-design.md`](../docs/superpowers/specs/2026-04-18-hive-design.md)
-        for what is and isn't currently in MVP. For larger ideas, please open
-        an issue first to align before sending a PR.
+        Check the [current feature overview](https://github.com/tt-a1i/hive#readme)
+        for existing options. For larger ideas, use this issue to agree on scope.
   - type: textarea
     id: problem
     attributes:
@@ -29,7 +27,7 @@ body:
     id: use-case
     attributes:
       label: Concrete use case
-      description: A real workflow this would unlock, ideally including which orchestrator and worker CLIs you'd run.
+      description: What steps or results would change? What happens today without this feature?
     validations:
       required: true
   - type: textarea
