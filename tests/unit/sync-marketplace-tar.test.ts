@@ -4,22 +4,13 @@ import { basename, join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 
 import { afterEach, describe, expect, test } from 'vitest'
-
-type ExtractTarball = (tarballPath: string, destDir: string) => string
+import { extractTarball } from '../../scripts/sync-marketplace.mjs'
 
 const tempDirs: string[] = []
 
 afterEach(() => {
   for (const dir of tempDirs.splice(0)) rmSync(dir, { force: true, recursive: true })
 })
-
-const loadExtractor = async () => {
-  // @ts-expect-error scripts are plain ESM and intentionally not part of the TS build.
-  const mod = (await import('../../scripts/sync-marketplace.mjs')) as {
-    extractTarball: ExtractTarball
-  }
-  return mod.extractTarball
-}
 
 const writeOctal = (header: Buffer, value: number, offset: number, length: number) => {
   header.write(
@@ -84,8 +75,7 @@ const writeTarball = (entries: Array<{ name: string; content?: string; type?: Ta
 }
 
 describe('sync-marketplace tar extraction', () => {
-  test('extracts a gzip tarball without the external tar command', async () => {
-    const extractTarball = await loadExtractor()
+  test('extracts a gzip tarball without the external tar command', () => {
     const { dir, tarball } = writeTarball([
       { name: 'repo-root/', type: '5' },
       { name: 'repo-root/agents/backend.md', content: '# Backend\n' },
@@ -98,8 +88,7 @@ describe('sync-marketplace tar extraction', () => {
     expect(readFileSync(join(root, 'agents', 'backend.md'), 'utf8')).toBe('# Backend\n')
   })
 
-  test('uses pax path record byte lengths for non-ASCII entry paths', async () => {
-    const extractTarball = await loadExtractor()
+  test('uses pax path record byte lengths for non-ASCII entry paths', () => {
     const { dir, tarball } = writeTarball([
       { name: 'repo-root/', type: '5' },
       {
@@ -116,8 +105,7 @@ describe('sync-marketplace tar extraction', () => {
     expect(readFileSync(join(root, '国际', 'agent.md'), 'utf8')).toBe('# Localized\n')
   })
 
-  test('rejects path traversal entries before writing outside the destination', async () => {
-    const extractTarball = await loadExtractor()
+  test('rejects path traversal entries before writing outside the destination', () => {
     const { dir, tarball } = writeTarball([{ name: '../escape.md', content: 'bad' }])
     const dest = join(dir, 'extract')
 

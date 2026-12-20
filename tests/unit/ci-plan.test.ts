@@ -12,10 +12,7 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { afterEach, expect, test } from 'vitest'
-// The executable JavaScript planner has no separate TypeScript declaration.
-// @ts-expect-error -- tested directly as an ES module
 import { createPlan } from '../../scripts/ci-plan.mjs'
-// @ts-expect-error -- tested directly as an ES module
 import { validateResults } from '../../scripts/ci-result.mjs'
 
 const script = resolve('scripts/ci-plan.mjs')

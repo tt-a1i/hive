@@ -154,7 +154,7 @@ try {
   for (const [name, role] of [
     ['Coder', 'coder'],
     ['Reviewer', 'reviewer'],
-  ]) {
+  ] as const) {
     const member = await request(`/api/workspaces/${workspaceId}/workers`, { name, role })
     await request(`/api/workspaces/${workspaceId}/agents/${member.id}/config`, {
       command: '/opt/homebrew/bin/codex',

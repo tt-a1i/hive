@@ -49,7 +49,6 @@ type TaskGraphDrawerProps = {
   onUpdateTaskText?: (lineIndex: number, nextText: string) => void
   onDeleteTask?: (lineIndex: number) => void
   open: boolean
-  workspacePath: string | null
   /**
    * Workspace's active worker roster. When provided, `@<name>` chips render
    * only for names that resolve to a real worker — see §6.6.2 fail-soft rule.
@@ -606,7 +605,7 @@ type TaskGraphContentProps = {
   onAppendSubtask?: (parentLine: number, text: string) => void
   onUpdateTaskText?: (lineIndex: number, nextText: string) => void
   onDeleteTask?: (lineIndex: number) => void
-  workspacePath: string | null
+  workspacePath?: string | null
   knownWorkerNames?: readonly string[]
   onSelectOwner?: (workerName: string) => void
   connectionStale?: boolean
@@ -629,8 +628,6 @@ export const TaskGraphContent = ({
   onAppendSubtask,
   onUpdateTaskText,
   onDeleteTask,
-  // biome-ignore lint/correctness/noUnusedFunctionParameters: workspacePath is passed for future integration
-  workspacePath,
   knownWorkerNames,
   onSelectOwner,
   connectionStale = false,
@@ -828,7 +825,6 @@ export const TaskGraphDrawer = ({
   onUpdateTaskText,
   onDeleteTask,
   open,
-  workspacePath,
   knownWorkerNames,
   onSelectOwner,
   connectionStale = false,
@@ -884,7 +880,6 @@ export const TaskGraphDrawer = ({
               onReload={onReload}
               onSave={onSave}
               onToggleTaskLine={onToggleTaskLine}
-              workspacePath={workspacePath}
               {...(onAppendTask ? { onAppendTask } : {})}
               {...(onAppendSubtask ? { onAppendSubtask } : {})}
               {...(onUpdateTaskText ? { onUpdateTaskText } : {})}

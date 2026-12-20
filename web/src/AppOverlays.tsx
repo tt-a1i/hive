@@ -74,7 +74,6 @@ export const AppOverlays = ({
           open={taskGraphOpen}
           tasksFile={tasksFile}
           onClose={onCloseTaskGraph}
-          workspacePath={workspacePath}
           {...(workers ? { workers } : {})}
           {...(onSelectOwner ? { onSelectOwner } : {})}
           {...(connectionStale !== undefined ? { connectionStale } : {})}
