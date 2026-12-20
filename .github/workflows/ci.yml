@@ -78,17 +78,8 @@ jobs:
           fi
           node scripts/check-engineering.mjs --base "$CI_BASE_SHA"
       - run: pnpm check
-      - name: Typecheck and build
-        shell: bash
-        run: |
-          pnpm exec tsc --noEmit &
-          types=$!
-          pnpm build &
-          build=$!
-          status=0
-          wait "$types" || status=1
-          wait "$build" || status=1
-          exit "$status"
+      - run: pnpm exec tsc --noEmit
+      - run: pnpm build
       - name: Pack once for tests and platforms
         if: needs.plan.outputs.native == 'true' || needs.plan.outputs.tests == 'true'
         run: |
