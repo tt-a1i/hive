@@ -48,8 +48,6 @@ describe('replay failure recovery (review findings)', () => {
         writeSendPrompt: vi.fn(() => {
           throw new Error('Run became inactive before input was submitted')
         }),
-        writeReportPrompt: vi.fn(),
-        writeUserInputPrompt: vi.fn(),
       } as never,
       createDispatch: vi.fn(),
       deleteDispatch: vi.fn(),
@@ -104,8 +102,6 @@ describe('replay failure recovery (review findings)', () => {
         writeSendPrompt: vi.fn(() => {
           throw new PromptReadinessTimeoutError('hermes', 'run-1')
         }),
-        writeReportPrompt: vi.fn(),
-        writeUserInputPrompt: vi.fn(),
       } as never,
       createDispatch: vi.fn(),
       deleteDispatch: vi.fn(),
@@ -163,8 +159,6 @@ describe('replay failure recovery (review findings)', () => {
       agentRuntime: {
         getActiveRunByAgentId: vi.fn(() => ({ runId: 'run-1' })),
         writeSendPrompt,
-        writeReportPrompt: vi.fn(),
-        writeUserInputPrompt: vi.fn(),
       } as never,
       createDispatch: vi.fn(),
       deleteDispatch: vi.fn(),
@@ -244,7 +238,6 @@ describe('replay failure recovery (review findings)', () => {
       _workerId,
       id,
       _sender,
-      _description,
       text,
       seen,
       options
@@ -268,8 +261,6 @@ describe('replay failure recovery (review findings)', () => {
       agentRuntime: {
         getActiveRunByAgentId: vi.fn(() => ({ runId: 'run-1' })),
         writeSendPrompt,
-        writeReportPrompt: vi.fn(),
-        writeUserInputPrompt: vi.fn(),
       } as never,
       createDispatch: vi.fn(),
       deleteDispatch: vi.fn(),
@@ -331,8 +322,6 @@ describe('replay failure recovery (review findings)', () => {
             rejectWrite = reject
           }),
         })),
-        writeReportPrompt: vi.fn(),
-        writeUserInputPrompt: vi.fn(),
       } as never,
       createDispatch: vi.fn(),
       deleteDispatch: vi.fn(),
@@ -386,9 +375,7 @@ describe('replay failure recovery (review findings)', () => {
     const ops = createTeamOperations({
       agentRuntime: {
         getActiveRunByAgentId: vi.fn(() => undefined),
-        writeReportPrompt: vi.fn(),
         writeSendPrompt: vi.fn(),
-        writeUserInputPrompt: vi.fn(),
       } as never,
       createDispatch: vi.fn(),
       deleteDispatch: vi.fn(),
@@ -449,8 +436,6 @@ describe('replay failure recovery (review findings)', () => {
         getActiveRunByAgentId: vi.fn(() => undefined),
         writeCancelPrompt: vi.fn(() => Promise.resolve()),
         writeSendPrompt: vi.fn(),
-        writeReportPrompt: vi.fn(),
-        writeUserInputPrompt: vi.fn(),
       } as never,
       createDispatch: vi.fn(),
       deleteDispatch: vi.fn(),
@@ -504,8 +489,6 @@ describe('replay failure recovery (review findings)', () => {
         })),
         // Issuer down: the awaitable delivery rejects.
         deliverSystemMessageToAgent: vi.fn(() => Promise.reject(new Error('no active run'))),
-        writeReportPrompt: vi.fn(),
-        writeUserInputPrompt: vi.fn(),
       } as never,
       createDispatch: vi.fn(),
       deleteDispatch: vi.fn(),

@@ -20,22 +20,24 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Dev mode runs the runtime on `127.0.0.1:4010` and Vite on `127.0.0.1:5180`.
+Open the local URL printed by Vite. It proxies API and WebSocket requests to the
+Hive runtime started by the same command.
 See the **Development** section of [README.md](./README.md) for a
 production-style local run. Node.js `^22.18.0 || >=24.0.0` is required (see `package.json`).
 
 ## Before you open a PR
 
 ```bash
-pnpm check    # Biome lint + format
-pnpm build    # TypeScript build + Vite web build
+pnpm check
+pnpm exec tsc --noEmit
+node scripts/check-engineering.mjs --base origin/main
+pnpm build
 ```
 
-Run tests for the affected core behavior. Follow the risk gates in [AGENTS.md](AGENTS.md):
-UI-only changes use static checks and browser/device verification; shared runtime,
-protocol, schema, security, or packaging changes require the corresponding integration
-checks and, for broad changes, the full suite. CI selects checks by changed paths;
-the nightly/manual workflow runs the extended platform matrix.
+Run the affected tests with `pnpm test <file...>`. This wrapper isolates Hive data
+and CLI homes. See [AGENTS.md](AGENTS.md) for integration and full-suite criteria.
+CI selects checks by changed paths. The nightly and manual runs include the
+extended platform matrix.
 
 Gateway changes also need `pnpm -C gateway exec tsc --noEmit` and
 `pnpm -C gateway test` after installing its dependencies. See
@@ -47,19 +49,6 @@ Gateway changes also need `pnpm -C gateway exec tsc --noEmit` and
   (`fix worker card spacing on long names`), no trailing period.
 - Squash review fixups before merge.
 - PR body: 1–2 sentences on the why, plus testing notes if non-obvious.
-
-## Test discipline
-
-The full rules live in [AGENTS.md §3](./AGENTS.md). Two hard rules worth
-calling out:
-
-1. **Integration tests under `tests/server/*` and `tests/cli/*` may not mock
-   `node-pty`.** Use the real PTY through `tests/helpers/`. Pure logic tests
-   go under `tests/unit/`.
-2. **Every assertion must fail if the production code is implemented
-   backwards.** Patterns like `expect(x).not.toThrow()` chains,
-   tautological array checks, and assertions on self-fed mocks count as
-   fake tests and will be removed during review.
 
 ## Code style
 

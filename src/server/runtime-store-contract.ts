@@ -24,7 +24,7 @@ import type { RecallOptions, RecallResult } from './team-recall-store.js'
 import type { TerminalRunSummary } from './terminal-input-profile.js'
 import type { WorkflowDispatchAwaiter } from './workflow-dispatch-awaiter.js'
 import type { WorkflowRunRecord } from './workflow-run-store.js'
-import type { RunInlineWorkflowInput, RunWorkflowInput, WorkflowRunner } from './workflow-runner.js'
+import type { RunInlineWorkflowInput, RunWorkflowInput } from './workflow-runner.js'
 import type { WorkflowScheduleRecord } from './workflow-schedule-store.js'
 import type { WorkerInput, WorkspaceRecord } from './workspace-store.js'
 import type { SaveWorkspaceUploadInput, WorkspaceUploadRecord } from './workspace-upload-store.js'
@@ -235,9 +235,4 @@ export interface RuntimeStoreOptions {
 
 export interface StartAgentOptions {
   hivePort: string
-}
-
-export type RuntimeWorkflowRuntime = {
-  runner: WorkflowRunner
-  scheduler: { close: () => void; start: () => void }
 }

@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'vitest'
 import type { FeatureFlags } from '../../src/server/feature-flags.js'
 import {
-  buildOrchestratorReminderTail,
   buildProtocolDoc,
   buildProtocolGuide,
   buildWorkerReminderTail,
   getHiveTeamRules,
+  ORCHESTRATOR_REMINDER_TAIL,
 } from '../../src/server/hive-team-guidance.js'
 import { ORCHESTRATOR_ROLE_DESCRIPTION } from '../../src/server/role-templates.js'
 import { ORCHESTRATOR_PRINCIPLES } from '../../src/shared/orchestrator-principles.js'
@@ -16,7 +16,7 @@ const flags = (workflowsEnabled: boolean): FeatureFlags => ({
 
 describe('short Orchestrator anchor', () => {
   test('keeps identity, trust boundary and recovery entry without an action menu', () => {
-    const tail = buildOrchestratorReminderTail(flags(true))
+    const tail = ORCHESTRATOR_REMINDER_TAIL
     expect(tail.startsWith('<hive-system-reminder>')).toBe(true)
     expect(tail.endsWith('</hive-system-reminder>')).toBe(true)
     expect(tail).toContain('Hive Orchestrator')
@@ -26,6 +26,7 @@ describe('short Orchestrator anchor', () => {
     expect(tail).toContain('Routine readiness or progress needs no acknowledgement or tool call')
     expect(tail).not.toContain('Reply with one of')
     expect(tail).not.toContain('team send')
+    expect(tail).not.toContain('team workflow')
   })
 })
 
@@ -292,14 +293,6 @@ describe('buildProtocolDoc', () => {
 })
 
 describe('workflow feature gate on the orchestrator guidance', () => {
-  test('feature flags do not inject workflow decisions into ordinary message anchors', () => {
-    const on = buildOrchestratorReminderTail(flags(true))
-    const off = buildOrchestratorReminderTail(flags(false))
-    expect(on).toBe(off)
-    expect(on).toContain('team guide core')
-    expect(on).not.toContain('team workflow')
-  })
-
   test('enabled workflow is optional and requires authorization for temporary resources', () => {
     const on = getHiveTeamRules({ role: 'orchestrator' }, flags(true)).join('\n')
     const off = getHiveTeamRules({ role: 'orchestrator' }, flags(false)).join('\n')

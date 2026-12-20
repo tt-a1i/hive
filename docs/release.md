@@ -21,7 +21,7 @@ a new npm version, or deploy the hosted gateway.
    Also run `pnpm exec tsc --noEmit`, `node scripts/check-engineering.mjs`, and
    the real integration tests for affected core behavior. Use
    `pnpm release:full` for broad runtime, protocol, schema, or security changes,
-   stable major releases, or when explicitly requested, as specified in `AGENTS.md`.
+   stable major releases, or when explicitly requested.
 4. Record the commands, results, omitted checks, and remaining platform/device
    acceptance in the release PR. Passing package checks does not establish phone
    or Windows acceptance.

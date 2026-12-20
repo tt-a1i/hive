@@ -3,8 +3,6 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-// The executable JavaScript checker has no separate TypeScript declaration.
-// @ts-expect-error -- tested directly as an ES module
 import { checkFile } from '../../scripts/check-engineering.mjs'
 
 const script = resolve('scripts/check-engineering.mjs')

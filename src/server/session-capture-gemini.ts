@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
@@ -91,6 +91,3 @@ export const captureGeminiSessionId = async (
     timeoutMs,
   })
 }
-
-export const geminiSessionStoreExists = (geminiHome = getDefaultGeminiHome()) =>
-  existsSync(join(geminiHome, 'tmp'))

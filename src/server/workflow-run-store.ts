@@ -206,8 +206,7 @@ export const createWorkflowRunStore = (db: Database) => {
         .get(workspaceId, scriptPath)
     )
 
-  // Boot sweep: a run still 'running' after a restart can never resume, so mark
-  // it interrupted (spec §13 — the UI offers Resume; we never auto-resume).
+  // Mark interrupted runs on boot so the user can choose whether to resume.
   const markUnfinishedRunsInterrupted = () => {
     db.prepare(
       "UPDATE workflow_runs SET status = 'interrupted', finished_at = ? WHERE status = 'running'"

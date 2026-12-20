@@ -95,15 +95,6 @@ export const createAlternateScreenWheelInputResolver = (
   }
 }
 
-export const getAlternateScreenWheelInput = (
-  terminal: TerminalLike,
-  event: Pick<WheelEvent, 'deltaMode' | 'deltaY' | 'shiftKey'>,
-  profile: TerminalWheelInputProfile = 'default'
-): string | null => {
-  const resolve = createAlternateScreenWheelInputResolver(terminal, profile)
-  return resolve(event).input
-}
-
 export const attachAlternateScreenWheelFallback = ({
   element,
   profile = 'default',

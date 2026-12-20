@@ -12,7 +12,7 @@ import { createDispatchLedgerStore } from './dispatch-ledger-store.js'
 import { createDispatchMessageOperations } from './dispatch-message-operations.js'
 import { createDispatchMessageStore } from './dispatch-message-store.js'
 import { readFeatureFlags } from './feature-flags.js'
-import { escapeHiveEnvelopeText } from './hive-envelope-escape.js'
+import { buildSystemReminderPayload } from './hive-envelope.js'
 import { ConflictError } from './http-errors.js'
 import { createMessageLogStore } from './message-log-store.js'
 import { seedOrchestratorLaunchConfig } from './orchestrator-launch.js'
@@ -277,24 +277,19 @@ export const createRuntimeStoreServices = (
           db.transaction(() => {
             for (const dispatch of open) {
               const text = `Worker @${worker.name} exited before reporting on dispatch ${dispatch.id} (run ${exit.runId}, exit code ${exit.exitCode ?? 'unknown'}). The dispatch remains open; explicitly restart the worker or cancel the dispatch.`
-              const inline = `<hive-system-reminder>${escapeHiveEnvelopeText(text)}</hive-system-reminder>`
               reportOutbox.enqueue({
                 workspaceId,
                 targetAgentId: getOrchestratorId(workspaceId),
                 dispatchId: `exit:${exit.runId}:${dispatch.id}`,
-                payload:
-                  inline.length <= 400
-                    ? inline
-                    : `<hive-system-reminder>\n${escapeHiveEnvelopeText(text)}\n</hive-system-reminder>\n`,
+                payload: buildSystemReminderPayload(text),
               })
             }
           })()
           teamOps.drainReportOutbox(workspaceId)
         }
       }
-      // Cascade: when the orchestrator's PTY exits, dismiss the ephemeral
-      // workers it spawned via `team spawn` (spec §6.3). Workflow-spawned
-      // workers are owned by the runner, not the orchestrator.
+      // When the orchestrator exits, dismiss only its own ephemeral workers.
+      // The workflow runner manages the others.
       if (agentId === getOrchestratorId(workspaceId)) {
         const children = workspaceStore
           .getWorkspaceSnapshot(workspaceId)
@@ -354,9 +349,7 @@ export const createRuntimeStoreServices = (
     agentRuntime.discardAgentRuns(workerId)
   }
 
-  // Boot cleanup: after a runtime restart every ephemeral worker is an orphan
-  // (its spawner — a workflow run or an orchestrator PTY — is gone). Remove
-  // them so they don't accumulate (spec §6.3).
+  // After a restart the workflow or orchestrator PTY that owned each ephemeral worker is gone.
   const cleanupOrphanEphemeralWorkers = () => {
     const pendingWorktrees: Array<{ cwd: string; workspacePath: string }> = []
     for (const workspace of workspaceStore.listWorkspaces()) {
@@ -401,7 +394,6 @@ export const createRuntimeStoreServices = (
     markDispatchDelivered: dispatchLedgerStore.markDelivered,
     recordReportPayloadBytes: dispatchLedgerStore.recordReportPayloadBytes,
     requiredSeenSeq: dispatchMessageStore.requiredSeenSeq,
-    getFlags,
   })
   cleanupOrphanEphemeralWorkers()
   startExistingWorkspaceWatches()

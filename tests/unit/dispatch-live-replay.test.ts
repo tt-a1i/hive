@@ -43,7 +43,7 @@ async function fixture(first: 'send' | 'replay' = 'replay', ready?: Promise<void
     finish: (failure?: Error) => Promise<void>
   }> = []
   vi.spyOn(agentRuntime, 'writeSendPrompt').mockImplementation(
-    (_ws, _worker, id, _sender, _description, _text, _seen, options) => {
+    (_ws, _worker, id, _sender, _text, _seen, options) => {
       let resolve!: (written: boolean) => void
       let reject!: (failure: Error) => void
       const promise = new Promise<boolean>((ok, fail) => {

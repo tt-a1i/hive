@@ -124,23 +124,6 @@ export const mergeProcessEnv = (
   return merged
 }
 
-export const resolveChildProcessSpawnCommand = (
-  command: string,
-  cwd: string,
-  env: NodeJS.ProcessEnv,
-  args: string[] = [],
-  platform = process.platform
-): { args: string[]; command: string } => {
-  const resolvedCommand = resolveCommandPath(command, cwd, env, platform)
-  if (platform === 'win32' && isWindowsBatchFile(resolvedCommand)) {
-    return {
-      args: ['/d', '/s', '/c', `chcp 65001 >nul && ${buildCmdCallCommand(resolvedCommand, args)}`],
-      command: getEnvValue(env, 'ComSpec', platform) ?? 'cmd.exe',
-    }
-  }
-  return { args, command: resolvedCommand }
-}
-
 /**
  * Recognize the exact shape that `createStartupCommandLaunch` produces on
  * Windows: `cmd.exe` with args `['/d', '/s', '/c', '<raw user command>']`.

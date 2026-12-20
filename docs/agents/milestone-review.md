@@ -5,9 +5,8 @@
 ## 派发
 
 同时派 4 个独立 reviewer，各自读取真实 diff 与相关实现，不共享中途结论。
-实质正确性审查按根指令选模型，显式用户偏好优先，不为评分无依据升级模型。
 在 Hive PTY 内由 Orchestrator 使用 `team review`（先查 `team guide` 参数），
-需要指定成员时用 `team spawn --ephemeral` + `team send`；Worker 报回审查需求。
+需要指定成员时用 `team spawn --ephemeral` + `team send`；Worker 用 `team ask` 请求审查。
 其他环境用所用工具的子代理机制。完全不支持时，用 4 次独立 review prompt，
 交付明确说明限制。
 

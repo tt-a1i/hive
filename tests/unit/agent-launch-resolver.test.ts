@@ -5,15 +5,7 @@ import { BUILTIN_COMMAND_PRESETS } from '../../src/server/command-preset-default
 import type { CommandPresetRecord } from '../../src/server/command-preset-store.js'
 import type { SettingsStore } from '../../src/server/settings-store.js'
 
-/**
- * Minimal SettingsStore stub backed by the same builtin preset data the
- * real store seeds with. We only exercise `getCommandPreset` here — the
- * resolver doesn't call any other surface.
- *
- * NOTE: This is a stub, not a mock — assertions below verify the resolver's
- * outputs (interactiveCommand, sessionIdCapture), not how the resolver
- * calls the stub. That keeps the test honest under AGENTS.md §III.7.
- */
+// Use the same command presets as the runtime seed.
 const createBuiltinPresetSettingsStub = (): SettingsStore => {
   const presetRecord = (id: string): CommandPresetRecord | undefined => {
     const builtin = BUILTIN_COMMAND_PRESETS.find((preset) => preset.id === id)

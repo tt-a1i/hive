@@ -291,17 +291,6 @@ export const isRuntimeRunActive = async (runId: string): Promise<boolean> => {
   return run.status === 'starting' || run.status === 'running'
 }
 
-export const sendWorkspaceUserInput = async (workspaceId: string, text: string): Promise<void> => {
-  const response = await apiFetch(`/api/workspaces/${workspaceId}/user-input`, {
-    body: JSON.stringify({ text }),
-    headers: { 'content-type': 'application/json' },
-    method: 'POST',
-  })
-  if (!response.ok) {
-    throw new Error(await readErrorMessage(response, 'Failed to send goal to Orchestrator'))
-  }
-}
-
 export const restartAgentRun = async (
   workspaceId: string,
   agentId: string,
@@ -886,15 +875,6 @@ export const listWorkflowRuns = async (workspaceId: string): Promise<WorkflowRun
   }
   const body = (await response.json()) as { runs: WorkflowRunPayload[] }
   return body.runs.map(fromWorkflowRunPayload)
-}
-
-export const getWorkflowRun = async (runId: string): Promise<WorkflowRun> => {
-  const response = await apiFetch(`/api/workflows/runs/${runId}`)
-  if (!response.ok) {
-    throw new Error(await readErrorMessage(response, 'Failed to load workflow run'))
-  }
-  const body = (await response.json()) as { run: WorkflowRunPayload }
-  return fromWorkflowRunPayload(body.run)
 }
 
 // ----- Workflow schedules (M3-B / M4.5) ------------------------------------

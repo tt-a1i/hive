@@ -78,7 +78,6 @@ export const createAgentRuntime = (
     registry,
     syncRun,
     inbox,
-    ...(getFlags ? { getFlags } : {}),
   })
   const startLiveRun = createAgentRunStarter({
     agentManager,
@@ -240,45 +239,7 @@ export const createAgentRuntime = (
       })
     },
     validateAgentToken: tokenRegistry.validate,
-    writeStatusPrompt(workspaceId, workerName, _workerId, text, artifacts, input = {}) {
-      return stdinDispatcher.writeStatusPrompt(workspaceId, workerName, text, artifacts, input)
-    },
-    writeSendPrompt(
-      workspaceId,
-      workerId,
-      dispatchId,
-      fromAgentName,
-      workerDescription,
-      text,
-      requiredSeenSeq,
-      input = {}
-    ) {
-      return stdinDispatcher.writeSendPrompt(
-        workspaceId,
-        workerId,
-        dispatchId,
-        fromAgentName,
-        workerDescription,
-        text,
-        requiredSeenSeq,
-        input
-      )
-    },
-    writeCancelPrompt(workspaceId, workerId, dispatchId, reason, input = {}) {
-      return stdinDispatcher.writeCancelPrompt(workspaceId, workerId, dispatchId, reason, input)
-    },
-    writeUserInputPrompt(workspaceId, text) {
-      stdinDispatcher.writeUserInputPrompt(workspaceId, text)
-    },
-    writeSystemMessageToAgent(workspaceId, agentId, text) {
-      stdinDispatcher.writeSystemMessageToAgent(workspaceId, agentId, text)
-    },
-    deliverUserInputToOrchestrator(workspaceId, text, input = {}) {
-      return stdinDispatcher.deliverUserInputToOrchestrator(workspaceId, text, input)
-    },
-    deliverSystemMessageToAgent(workspaceId, agentId, text, input = {}) {
-      return stdinDispatcher.deliverSystemMessageToAgent(workspaceId, agentId, text, input)
-    },
+    ...stdinDispatcher,
   }
 }
 

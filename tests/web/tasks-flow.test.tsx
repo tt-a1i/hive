@@ -41,7 +41,6 @@ const TaskDrawerHarness = () => {
           },
         }}
         onClose={() => {}}
-        workspacePath={workspacePath}
       />
     </>
   )

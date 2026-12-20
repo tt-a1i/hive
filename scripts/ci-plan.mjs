@@ -9,13 +9,16 @@ const flags = [
   '--exclude=tests/integration/package-tarball.test.ts',
 ]
 // These scripts are invoked as subprocesses, so import-graph selection cannot find their tests.
+const replyProbe = 'tests/cli/team-event-guidance.test.ts'
 const scriptTests = {
+  'scripts/check-collaboration-event-guidance.ts': [replyProbe],
   'scripts/ci-plan.mjs': ['tests/unit/ci-plan.test.ts'],
   'scripts/run-tests.mjs': [
     'tests/unit/ci-plan.test.ts',
     'tests/unit/test-execution-policy.test.ts',
   ],
   'scripts/ci-result.mjs': ['tests/unit/ci-plan.test.ts'],
+  'scripts/check-doc-links.mjs': ['tests/unit/check-doc-links.test.ts'],
   'scripts/check-engineering.mjs': ['tests/unit/check-engineering.test.ts'],
   'scripts/prepare-build-artifacts.mjs': ['tests/unit/prepare-build-artifacts.test.js'],
   // Executed directly by the build or platform installation jobs.
@@ -25,7 +28,10 @@ const scriptTests = {
 
 export function createPlan({ files, forced = false, exists, oldPackageInput, newPackageInput }) {
   const docs = (file) =>
-    /^(docs\/|README[^/]*$|CHANGELOG\.md$|AGENTS\.md$|CLAUDE\.md$|CONTEXT\.md$|\.codex\/agents\/[^/]+\.toml$|LICENSE[^/]*$|NOTICE$|TRADEMARK\.md$|SECURITY\.md$)/u.test(
+    /^(?:README(?:\.(?:en|zh))?|CHANGELOG|AGENTS|CLAUDE|CONTEXT|CONTRIBUTING|TRADEMARK|SECURITY)\.md$/u.test(
+      file
+    ) ||
+    /^(?:docs\/.+\.(?:md|json)|\.github\/ISSUE_TEMPLATE\/[^/]+\.ya?ml|\.codex\/agents\/[^/]+\.toml|LICENSE(?:\.BSL)?|NOTICE)$/u.test(
       file
     )
   // Gateway is separately deployed and tested by Gateway Deploy; don't install the desktop app.
@@ -79,6 +85,13 @@ export function createPlan({ files, forced = false, exists, oldPackageInput, new
   // Shared dispatch operations and authorization remain full-suite boundaries above.
   if (relevant.some((file) => /^src\/server\/(team-|routes-team)/u.test(file))) {
     inputs.push('tests/server/team-send-contract.test.ts', 'tests/server/team-api-authz.test.ts')
+  }
+  if (
+    relevant.some(
+      (file) => file === 'tests/helpers/inbox.ts' || /^src\/server\/routes-team/u.test(file)
+    )
+  ) {
+    inputs.push(replyProbe)
   }
   if (inputs.some((file) => file.startsWith('src/'))) {
     // CLI subprocess imports are invisible to Vitest's dependency graph.

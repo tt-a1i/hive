@@ -4,8 +4,7 @@ import type { AgentRuntime } from './agent-runtime.js'
 import { buildOrchestratorReportPayload } from './agent-stdin-dispatcher.js'
 import { createDispatchDelivery } from './dispatch-delivery.js'
 import type { DispatchRecord } from './dispatch-ledger-store.js'
-import { FEATURE_FLAGS_ALL_OFF, type FeatureFlags } from './feature-flags.js'
-import { escapeHiveEnvelopeText } from './hive-envelope-escape.js'
+import { buildSystemReminderPayload } from './hive-envelope.js'
 import { ConflictError, PromptReadinessTimeoutError } from './http-errors.js'
 import type { MessageLogHandle, MessageLogRecord } from './message-log-store.js'
 import { createReportOutboxDelivery } from './report-outbox-delivery.js'
@@ -157,8 +156,6 @@ export interface TeamOperationsInput {
    *  a dispatch. Non-zero when notes/questions were attached while the
    *  dispatch sat queued, so the (re)played envelope tells the truth. */
   requiredSeenSeq?: (dispatchId: string, workerId: string) => number
-  /** Live experimental flags for payloads that are persisted for later replay. */
-  getFlags?: () => FeatureFlags
 }
 
 export interface DispatchTaskInput {
@@ -237,9 +234,7 @@ export const createTeamOperations = ({
   markDispatchDelivered,
   recordReportPayloadBytes,
   requiredSeenSeq,
-  getFlags,
 }: TeamOperationsInput) => {
-  const flags = () => getFlags?.() ?? FEATURE_FLAGS_ALL_OFF
   const runMutation = runDataMutation ?? ((mutation: () => void) => mutation())
   const runtimeClosing = () => isRuntimeClosing?.() === true
   const delivery = createDispatchDelivery({
@@ -342,15 +337,6 @@ export const createTeamOperations = ({
     }
   }
 
-  const buildIssuerSystemReminderPayload = (text: string) => {
-    const escaped = escapeHiveEnvelopeText(text)
-    if (!/[\r\n]/.test(text)) {
-      const inline = `<hive-system-reminder>${escaped}</hive-system-reminder>`
-      if (inline.length <= 400) return inline
-    }
-    return `<hive-system-reminder>\n${escaped}\n</hive-system-reminder>\n`
-  }
-
   /** Issuer notification that survives the issuer being down: try the live
    *  PTY first; if the issuer has no active run (or the write rejects), park
    *  the notice in the report outbox — it drains on the issuer's next
@@ -363,7 +349,7 @@ export const createTeamOperations = ({
     dispatchId: string,
     text: string
   ) => {
-    const payload = buildIssuerSystemReminderPayload(text)
+    const payload = buildSystemReminderPayload(text)
     const park = () => {
       try {
         reportOutbox.enqueue({
@@ -412,7 +398,7 @@ export const createTeamOperations = ({
         workspaceId,
         targetAgentId: item.fromAgentId,
         dispatchId: item.id,
-        payload: buildIssuerSystemReminderPayload(
+        payload: buildSystemReminderPayload(
           `Dispatch ${item.id} to @${workerName} was DROPPED: ${reason}. ` +
             'It will not run and cannot be reported — re-dispatch the task to another worker if it still matters.'
         ),
@@ -458,9 +444,8 @@ export const createTeamOperations = ({
       (item) => item.status === 'queued' && inReplayScope(item)
     )
     if (queued.length === 0) return
-    let worker: ReturnType<typeof workspaceStore.getWorker>
     try {
-      worker = workspaceStore.getWorker(workspaceId, workerId)
+      workspaceStore.getWorker(workspaceId, workerId)
     } catch {
       return
     }
@@ -506,9 +491,7 @@ export const createTeamOperations = ({
           // Issuer gone; the default label is still actionable for the worker.
         }
       }
-      delivery.writeClaimed(run, item, senderName, worker.description, (error) =>
-        failDispatch(item, error)
-      )
+      delivery.writeClaimed(run, item, senderName, (error) => failDispatch(item, error))
     }
   }
 
@@ -520,7 +503,7 @@ export const createTeamOperations = ({
   ) => {
     const fromAgentId = input.fromAgentId
     const sender = fromAgentId ? workspaceStore.getAgent(workspaceId, fromAgentId) : undefined
-    const worker = workspaceStore.getWorker(workspaceId, workerId)
+    workspaceStore.getWorker(workspaceId, workerId)
     const message = createSendMessage(workspaceId, workerId, text, input.fromAgentId)
     const messageHandle = insertMessage(message)
     let dispatch: DispatchRecord | undefined
@@ -611,19 +594,8 @@ export const createTeamOperations = ({
           }
           if (!isWorkflowDispatch) console.error('[hive] swallowed:teamDispatch.writePrompt', error)
         }
-        const writeClaimedDispatch = (currentWorker: typeof worker) =>
-          delivery.writeClaimed(
-            activeRun,
-            task,
-            sender.name,
-            currentWorker.description,
-            failClaimedWrite
-          )
-        const claimAndWriteDispatch = () => {
-          const currentWorker = workspaceStore.getWorker(workspaceId, workerId)
-          const claimed = claimQueuedDispatch(dispatchId)
-          if (claimed) writeClaimedDispatch(currentWorker)
-        }
+        const writeClaimedDispatch = () =>
+          delivery.writeClaimed(activeRun, task, sender.name, failClaimedWrite)
         // A PTY can flip from starting -> running on the first stdout chunk
         // before Hermes/OpenCode is actually ready for our startup injection.
         // The post-start barrier, not the coarse run status, is the source of
@@ -672,7 +644,9 @@ export const createTeamOperations = ({
               }
               if (current.sequence !== null) replayOptions.beforeSequence = current.sequence
               replayQueuedDispatches(workspaceId, workerId, replayOptions)
-              claimAndWriteDispatch()
+              // The worker may have been removed during the startup wait.
+              workspaceStore.getWorker(workspaceId, workerId)
+              if (claimQueuedDispatch(dispatchId)) writeClaimedDispatch()
             })
             .catch(cancelDeferredDispatch)
           return dispatch
@@ -687,7 +661,7 @@ export const createTeamOperations = ({
         const claimed = claimQueuedDispatch(dispatchId)
         workspaceStore.markTaskDispatched(workspaceId, workerId)
         pendingMarked = true
-        if (claimed) writeClaimedDispatch(worker)
+        if (claimed) writeClaimedDispatch()
       } else {
         workspaceStore.markTaskDispatched(workspaceId, workerId)
         pendingMarked = true
@@ -841,7 +815,6 @@ export const createTeamOperations = ({
             const delivery = agentRuntime.writeStatusPrompt(
               workspaceId,
               worker.name,
-              workerId,
               text,
               artifacts,
               {
@@ -905,13 +878,7 @@ export const createTeamOperations = ({
       let dispatch: DispatchRecord | undefined
       let reportQueuedBeforeCommit = false
       const orchestratorId = `${workspaceId}:orchestrator`
-      const payload = buildOrchestratorReportPayload(
-        worker.name,
-        text,
-        artifacts,
-        flags(),
-        openDispatch.id
-      )
+      const payload = buildOrchestratorReportPayload(worker.name, text, artifacts, openDispatch.id)
       const workflowDispatch = openDispatch.fromAgentId === getWorkflowAgentId(workspaceId)
       const shouldQueueForOrchestrator = input.requireActiveRun === true && !workflowDispatch
       if (

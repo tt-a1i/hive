@@ -17,7 +17,6 @@ const baseProps = () => ({
   content: '',
   hasConflict: false,
   open: true,
-  workspacePath: '/tmp/ws',
   onClose: vi.fn(),
   onContentChange: vi.fn(),
   onKeepLocal: vi.fn(),
@@ -267,7 +266,6 @@ describe('TaskGraphDrawer empty state — focal CTA', () => {
         content={''}
         hasConflict={false}
         open
-        workspacePath="/tmp/ws"
         onClose={vi.fn()}
         onContentChange={vi.fn()}
         onKeepLocal={vi.fn()}

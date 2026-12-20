@@ -7,13 +7,7 @@ import { afterEach, describe, expect, test } from 'vitest'
 
 import { buildSw, HIVE_SW_TOKEN } from '../../web/src/pwa/build-sw.js'
 
-// Real `vite.build()` against a tmp project — the only way to prove the plugin
-// integrates with Vite's bundle generation, not just that we can call its hook
-// in isolation. Per AGENTS.md §3 we avoid asserting on captured mock calls and
-// instead read the actual emitted file from disk. The full build takes ~1s
-// locally and a bit more on Windows CI, which is why `package.json#test:windows`
-// runs with `--testTimeout=60000`.
-
+// Inspect the file emitted by Vite after all plugins have run.
 const tempDirs: string[] = []
 
 afterEach(() => {

@@ -9,7 +9,6 @@ type TasksFileApi = ReturnType<typeof useTasksFile>
 
 type Props = {
   tasksFile: TasksFileApi
-  workspacePath: string
   open: boolean
   onClose: () => void
   /**
@@ -39,7 +38,6 @@ type Props = {
  */
 export const WorkspaceTaskDrawer = ({
   tasksFile,
-  workspacePath,
   open,
   onClose,
   workers,
@@ -80,7 +78,6 @@ export const WorkspaceTaskDrawer = ({
         void tasksFile.deleteTask(line).catch(logSwallowed('tasks.deleteTask'))
       }}
       open={open}
-      workspacePath={workspacePath}
       {...(knownWorkerNames ? { knownWorkerNames } : {})}
       {...(onSelectOwner ? { onSelectOwner } : {})}
       {...(connectionStale !== undefined ? { connectionStale } : {})}

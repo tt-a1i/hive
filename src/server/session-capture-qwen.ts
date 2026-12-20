@@ -1,4 +1,4 @@
-import { closeSync, existsSync, openSync, readdirSync, readSync } from 'node:fs'
+import { closeSync, openSync, readdirSync, readSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
@@ -128,6 +128,3 @@ export const captureQwenSessionId = async (
     timeoutMs,
   })
 }
-
-export const qwenSessionStoreExists = (qwenHome = getDefaultQwenHome()) =>
-  existsSync(join(qwenHome, 'sessions'))

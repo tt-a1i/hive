@@ -83,9 +83,7 @@ export const workspaceRoutes: RouteDefinition[] = [
       return
     }
 
-    // Spawn failure must NOT block workspace creation — see AGENTS.md §1
-    // (no try/catch fallbacks in production code, but `autostartOrchestrator`
-    // captures the failure as a structured result instead of throwing).
+    // A failed autostart is reported separately so the created workspace remains usable.
     const orchestratorStart = await autostartOrchestrator(
       store,
       workspace.id,

@@ -129,5 +129,3 @@ export const createProtocolEventStats = (db: Database, now: () => number = Date.
 
   return { record, getRetentionSignals }
 }
-
-export type ProtocolEventStats = ReturnType<typeof createProtocolEventStats>

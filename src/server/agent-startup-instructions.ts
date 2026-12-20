@@ -1,7 +1,7 @@
 import type { AgentSummary, WorkspaceSummary } from '../shared/types.js'
 
 import { FEATURE_FLAGS_ALL_OFF, type FeatureFlags } from './feature-flags.js'
-import { escapeHiveEnvelopeText } from './hive-envelope-escape.js'
+import { escapeHiveEnvelopeText } from './hive-envelope.js'
 import { getHiveTeamRules } from './hive-team-guidance.js'
 
 // Header metadata must stay on one line; descriptions remain multiline below it.

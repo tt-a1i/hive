@@ -3,9 +3,7 @@
 ## Goal and scope
 
 Reduce test overhead while retaining meaningful protocol, lifecycle, recovery,
-SQLite migration, and remote security coverage. The user authorized all three
-stages of the supplied audit: remove false/retired tests, consolidate duplicate
-coverage, and improve execution/CI selection. Test counts and source/test line
+SQLite migration, and remote security coverage. Test counts and source/test line
 ratios are inventory, not evidence that a test is useful or useless.
 
 Baseline: `d1693a1` in a detached worktree. Baseline and after timings use the same

@@ -1,20 +1,35 @@
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
+import { once } from 'node:events'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { tsImport } from 'tsx/esm/api'
 import { createServer } from 'vite'
 import WebSocket from 'ws'
 import { buildXterm } from './build-xterm.mjs'
 
 const root = resolve(import.meta.dirname, '..')
-const chromePath = [
-  'C:/Program Files/Google/Chrome/Application/chrome.exe',
-  'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
-].find(existsSync)
-if (!chromePath) throw new Error('Chrome required')
+const candidates =
+  process.platform === 'win32'
+    ? [
+        process.env.LOCALAPPDATA,
+        process.env.PROGRAMFILES ?? 'C:/Program Files',
+        process.env['PROGRAMFILES(X86)'] ?? 'C:/Program Files (x86)',
+      ]
+        .filter(Boolean)
+        .map((dir) => join(dir, 'Google', 'Chrome', 'Application', 'chrome.exe'))
+    : [
+        '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+        '/usr/bin/google-chrome',
+        '/usr/bin/chromium',
+        '/usr/bin/chromium-browser',
+      ]
+const chromePath = process.env.CHROME_PATH || candidates.find(existsSync)
+if (!chromePath || !existsSync(chromePath))
+  throw new Error('Set CHROME_PATH to the Chrome or Chromium executable')
 const previousDataDir = process.env.HIVE_DATA_DIR
+const previousWebPort = process.env.HIVE_WEB_PORT
 const fixtureDir = mkdtempSync(join(tmpdir(), 'hive-input-runtime-'))
 let hive
 let server
@@ -23,13 +38,15 @@ let socket
 const failures = []
 try {
   process.env.HIVE_DATA_DIR = fixtureDir
-  const { runHiveCommand } = await import(pathToFileURL(join(root, 'dist/src/cli/hive.js')).href)
+  const { runHiveCommand } = await tsImport('../src/cli/hive.ts', import.meta.url)
   hive = await runHiveCommand(['--port', '0', '--no-open'], {
     versionService: { getVersionInfo: async () => ({ update_available: false }) },
   })
   const base = `http://127.0.0.1:${hive.port}`
   const session = await fetch(`${base}/api/ui/session`)
-  const cookie = session.headers.get('set-cookie').split(';')[0]
+  assert.equal(session.status, 200, 'local runtime session')
+  const cookie = session.headers.get('set-cookie')?.split(';')[0]
+  assert.ok(cookie, 'local runtime must set a session cookie')
   const request = async (path, body) => {
     const response = await fetch(base + path, {
       method: 'POST',
@@ -77,12 +94,16 @@ try {
     },
   })
   await server.listen()
-  const profileDir = mkdtempSync(join(tmpdir(), 'hive-input-browser-'))
+  const port = server.httpServer.address().port
+  process.env.HIVE_WEB_PORT = String(port)
+  const profileDir = join(fixtureDir, 'chrome-profile')
   chrome = spawn(
     chromePath,
     [
       '--headless=new',
       '--disable-gpu',
+      // A disposable macOS profile can stall on the system keychain before its first request.
+      ...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []),
       '--remote-debugging-port=0',
       `--user-data-dir=${profileDir}`,
       'about:blank',
@@ -153,7 +174,6 @@ try {
     })
   await call('Page.enable')
   await call('Runtime.enable')
-  const port = server.httpServer.address().port
   await call('Page.navigate', { url: `http://127.0.0.1:${port}/tests/browser/terminal-input.html` })
   for (let i = 0; i < 100; i++) {
     const r = await call('Runtime.evaluate', { expression: 'window.ready', returnByValue: true })
@@ -167,12 +187,20 @@ try {
     awaitPromise: true,
   })
   if (r.exceptionDetails) throw new Error(r.exceptionDetails.text)
+  assert.ok(r.result.value.length > 0, 'browser input matrix must contain cases')
   console.log(JSON.stringify(r.result.value, null, 2))
   for (const c of r.result.value) assert.equal(c.actual, c.expected, c.name)
-  await call('Runtime.evaluate', {
-    expression: `fetch('/api/ui/session').then(()=>window.mountRuntime(${JSON.stringify(run.run_id)}))`,
+  const sessionStatus = await call('Runtime.evaluate', {
+    expression: "fetch('/api/ui/session').then(response => response.status)",
+    awaitPromise: true,
+    returnByValue: true,
+  })
+  assert.equal(sessionStatus.result.value, 200, 'browser session through the Vite proxy')
+  const mounted = await call('Runtime.evaluate', {
+    expression: `window.mountRuntime(${JSON.stringify(run.run_id)})`,
     awaitPromise: true,
   })
+  if (mounted.exceptionDetails) throw new Error(mounted.exceptionDetails.text)
   for (let i = 0; i < 100; i++) {
     const status = await call('Runtime.evaluate', {
       expression: 'window.runtimeStatus',
@@ -207,6 +235,11 @@ try {
     awaitPromise: true,
   })
   if (live.exceptionDetails) throw new Error(live.exceptionDetails.text)
+  assert.deepEqual(
+    live.result.value.map(({ name, expected }) => ({ name, expected })),
+    r.result.value.map(({ name, expected }) => ({ name, expected })),
+    'the production hook exercises the entire input matrix'
+  )
   for (const c of live.result.value)
     assert.equal(c.actual, c.expected, `production hook/WS ${c.name}`)
   await call('Runtime.evaluate', { expression: 'window.sendFrom(0,"__INPUT_END__")' })
@@ -402,19 +435,40 @@ try {
   failures.push(error)
 } finally {
   socket?.close()
-  if (chrome?.pid && chrome.exitCode === null && chrome.signalCode === null)
-    spawnSync('taskkill', ['/PID', String(chrome.pid), '/T', '/F'], {
-      windowsHide: true,
-      stdio: 'ignore',
-    })
+  if (chrome?.pid && chrome.exitCode === null && chrome.signalCode === null) {
+    const exited = once(chrome, 'exit')
+    if (process.platform === 'win32') {
+      const result = spawnSync('taskkill', ['/PID', String(chrome.pid), '/T', '/F'], {
+        windowsHide: true,
+        stdio: 'ignore',
+        timeout: 5000,
+      })
+      if (result.status !== 0) chrome.kill()
+    } else chrome.kill()
+    const timer = setTimeout(() => chrome.kill('SIGKILL'), 5000)
+    try {
+      await exited
+    } catch (error) {
+      failures.push(error)
+    } finally {
+      clearTimeout(timer)
+    }
+  }
   try {
     const results = await Promise.allSettled([server?.close(), hive?.close()])
     failures.push(
       ...results.filter((result) => result.status === 'rejected').map((result) => result.reason)
     )
   } finally {
+    if (previousWebPort === undefined) delete process.env.HIVE_WEB_PORT
+    else process.env.HIVE_WEB_PORT = previousWebPort
     if (previousDataDir === undefined) delete process.env.HIVE_DATA_DIR
     else process.env.HIVE_DATA_DIR = previousDataDir
+    try {
+      rmSync(fixtureDir, { recursive: true, force: true, maxRetries: 5 })
+    } catch (error) {
+      failures.push(error)
+    }
   }
 }
 if (failures.length) throw new AggregateError(failures, 'Isolated terminal validation failed')

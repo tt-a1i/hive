@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout } from 'node:timers/promises'
 import { runHiveCommand } from '../src/cli/hive.js'
-import { expandInboxReferences } from '../tests/helpers/inbox.js'
+import { readQuestionHint } from '../tests/helpers/inbox.js'
 
 const root = await mkdtemp(join(tmpdir(), 'hive-event-guidance-'))
 const previousDataDir = process.env.HIVE_DATA_DIR
@@ -36,25 +36,20 @@ const team = (actor: string, command: string, body: object, status = 202) =>
     },
     status
   )
-const answerQuestion = async (messageId: string, recipientId: string) => {
-  let command: string | undefined
+const answerQuestion = async (question: { id: string; text: string }, recipientId: string) => {
+  const messageId = question.id
+  let transport: ReturnType<typeof readQuestionHint>
   const deadline = Date.now() + 10000
-  while (!command && Date.now() < deadline) {
+  while (!transport && Date.now() < deadline) {
     const { output } = await (await request(`/api/runtime/runs/${runs.get(recipientId)}`)).json()
-    const tail = expandInboxReferences(String(output)).split(`message="${messageId}"`)[1]
-    const envelope = tail?.includes('</hive-message>')
-      ? tail.split('</hive-message>')[0]
-      : undefined
-    if (envelope) {
-      command = envelope.match(/(?:^|\n)Reply: (team reply [^\r\n]+)/u)?.[1]
-      assert.ok(command, `Delivered question lacks its executable reply command: ${envelope}`)
-    } else await setTimeout(20)
+    transport = readQuestionHint(String(output), question)
+    if (!transport) await setTimeout(20)
   }
-  assert.ok(command, 'Question did not reach its real PTY')
+  assert.ok(transport, 'Question did not reach its real PTY')
   await new Promise<void>((resolve, reject) => {
     const child = spawn(
       process.execPath,
-      ['--import', 'tsx', 'bin/team', ...command.split(' ').slice(1)],
+      ['--import', 'tsx', 'bin/team', 'reply', messageId, '--stdin'],
       {
         env: {
           ...process.env,
@@ -81,8 +76,12 @@ const answerQuestion = async (messageId: string, recipientId: string) => {
     .listWorkspaceDispatchMessages(workspaceId)
     .filter((item) => item.replyTo === messageId)
   assert.equal(answers?.length, 1)
-  assert.equal(answers?.[0]?.fromAgentId, recipientId)
-  return answers?.[0]
+  const answer = answers[0]
+  assert.ok(answer)
+  assert.equal(answer.fromAgentId, recipientId)
+  assert.equal(answer.kind, 'answer')
+  assert.equal(answer.text, `Verified answer for ${messageId}`)
+  return { answer, transport }
 }
 try {
   const passive = join(root, 'passive.cjs')
@@ -157,32 +156,38 @@ try {
   ).dispatch_id as string
   await team(alice, 'report', { dispatch_id: author, result: 'Original outcome' })
   const ask = async (from: string, dispatch: string, extra: object = {}) => {
-    await team(from, 'message', {
+    const response = await team(from, 'message', {
       dispatch_id: dispatch,
       kind: 'question',
       text: 'Explain the evidence',
       ...extra,
     })
-    const question = runtime?.store.listWorkspaceDispatchMessages(workspaceId).at(-1)
-    assert.ok(question)
-    return question.id
+    const { message } = (await response.json()) as { message: { id: string; text: string } }
+    return message
   }
-  const historical = await ask(bob, author, { source_dispatch_id: review })
-  const peerAnswer = await answerQuestion(historical, alice)
-  assert.ok(peerAnswer)
-  assert.equal(peerAnswer?.dispatchId, review)
-  assert.equal(peerAnswer?.sourceDispatchId, author)
-  assert.equal(peerAnswer?.recipientAgentId, bob)
+  const historical = await ask(bob, author, {
+    source_dispatch_id: review,
+    text: 'Explain\nthe evidence',
+  })
+  const { answer: peerAnswer, transport: peer } = await answerQuestion(historical, alice)
+  assert.equal(peerAnswer.dispatchId, review)
+  assert.equal(peerAnswer.sourceDispatchId, author)
+  assert.equal(peerAnswer.recipientAgentId, bob)
   const controllerQuestion = await ask(orchestrator, author)
-  const historicalAnswer = await answerQuestion(controllerQuestion, alice)
-  assert.equal(historicalAnswer?.dispatchId, author)
-  assert.equal(historicalAnswer?.recipientAgentId, orchestrator)
-  const decision = await ask(bob, review, { recipient: 'orchestrator' })
-  const decisionAnswer = await answerQuestion(decision, orchestrator)
-  assert.ok(decisionAnswer)
-  assert.equal(decisionAnswer?.dispatchId, review)
-  assert.equal(decisionAnswer?.sourceDispatchId, null)
-  assert.equal(decisionAnswer?.recipientAgentId, bob)
+  const { answer: historicalAnswer, transport: fromOrchestrator } = await answerQuestion(
+    controllerQuestion,
+    alice
+  )
+  assert.equal(historicalAnswer.dispatchId, author)
+  assert.equal(historicalAnswer.recipientAgentId, orchestrator)
+  const decision = await ask(bob, review, {
+    recipient: 'orchestrator',
+    text: 'Explain\tthe evidence',
+  })
+  const { answer: decisionAnswer, transport: worker } = await answerQuestion(decision, orchestrator)
+  assert.equal(decisionAnswer.dispatchId, review)
+  assert.equal(decisionAnswer.sourceDispatchId, null)
+  assert.equal(decisionAnswer.recipientAgentId, bob)
   assert.deepEqual(
     runtime.store.listOpenDispatches(workspaceId).map((item) => item.id),
     [review]
@@ -203,11 +208,11 @@ try {
   ).json()
   assert.deepEqual(
     inbox.messages.map((item: { id: string }) => item.id),
-    [decision, decisionAnswer.id, progress.id]
+    [decision.id, decisionAnswer.id, progress.id]
   )
-  assert.equal(inbox.required_seen_seq, decisionAnswer?.sequence)
+  assert.equal(inbox.required_seen_seq, decisionAnswer.sequence)
   assert.ok(progress.sequence > inbox.required_seen_seq)
-  await team(
+  const rejectedReport = await team(
     bob,
     'report',
     { dispatch_id: review, result: 'Wrong sequence', seen_seq: progress.sequence },
@@ -219,9 +224,22 @@ try {
     result: 'Verified review',
     seen_seq: inbox.required_seen_seq,
   })
-  assert.equal(runtime.store.listOpenDispatches(workspaceId).length, 0)
+  const openDispatches = runtime.store.listOpenDispatches(workspaceId).length
+  assert.equal(openDispatches, 0)
+  assert.equal(runtime.store.getWorker(workspaceId, bob).pendingTaskCount, 0)
+  const answers = runtime.store
+    .listWorkspaceDispatchMessages(workspaceId)
+    .filter((item) => item.kind === 'answer').length
+  assert.equal(answers, 3)
   console.log(
-    'PASS: live reply routes, historical responsibility, incremental inbox and explicit report watermark'
+    JSON.stringify({
+      peer,
+      orchestrator: fromOrchestrator,
+      worker,
+      answers,
+      rejectedReport: rejectedReport.status,
+      openDispatches,
+    })
   )
 } finally {
   try {

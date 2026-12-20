@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'vitest'
 
+import { createAgentInbox } from '../../src/server/agent-inbox.js'
 import { buildDispatchMessagePayload } from '../../src/server/dispatch-message-payload.js'
 import type { DispatchMessageRecord } from '../../src/shared/team-collaboration.js'
+import { expandInboxReferences } from '../helpers/inbox.js'
 
 const message = (overrides: Partial<DispatchMessageRecord> = {}): DispatchMessageRecord => ({
   createdAt: 1,
@@ -78,4 +80,61 @@ describe('buildDispatchMessagePayload', () => {
     expect(payload).toContain('required_seen_seq: 3')
     expect(payload).toContain('use `--seen 3`')
   })
+})
+
+test.each([
+  399, 400, 401,
+])('routes peer questions by the entire escaped envelope (%i UTF-16 code units)', (length) => {
+  const inbox = createAgentInbox()
+  try {
+    const build = (text: string) =>
+      buildDispatchMessagePayload(
+        message({ fromAgentId: 'peer', sourceDispatchId: 'd0', kind: 'question', text }),
+        2
+      )
+    const padding = 'x'.repeat(length - build('📎&').length)
+    const payload = build(`📎&${padding}`)
+    const delivered = inbox.prepare('ws', payload)
+    if (length <= 400) {
+      expect(payload).toHaveLength(length)
+      expect(delivered).toBe(payload)
+    } else {
+      expect(payload).toContain('\n')
+      expect(delivered).toMatch(/^\[hive-inbox /)
+    }
+    const body = expandInboxReferences(delivered)
+    expect(body).toBe(payload)
+    expect(body).toContain(`📎&amp;${padding}`)
+    expect(body).toContain('source_dispatch_id: d0')
+    expect(body).toContain('Reply: team reply m1 --stdin')
+    expect(body).toContain('required_seen_seq: 2')
+    expect(body).toContain('--seen 2')
+  } finally {
+    inbox.close()
+  }
+})
+
+test('the inbox independently diverts oversized or control-bearing strings without losing content', () => {
+  const inbox = createAgentInbox()
+  try {
+    for (const length of [399, 400]) {
+      const text = 'x'.repeat(length)
+      expect(inbox.prepare('ws', text)).toBe(text)
+    }
+    for (const text of [
+      'x'.repeat(401),
+      'a\tb',
+      'a\nb',
+      'a\rb',
+      'a\u2028b',
+      'a\u2029b',
+      'a\u0085b',
+    ]) {
+      const delivered = inbox.prepare('ws', text)
+      expect(delivered).toMatch(/^\[hive-inbox /)
+      expect(expandInboxReferences(delivered)).toBe(text)
+    }
+  } finally {
+    inbox.close()
+  }
 })
