@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os'
 import { delimiter, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { runHiveCommand } from '../src/cli/hive.js'
+import { PROTOCOL_GUIDE_TOPICS } from '../src/server/hive-team-guidance.js'
 
 type Runtime = Awaited<ReturnType<typeof runHiveCommand>>
 type Workspace = { id: string; path: string }
@@ -176,15 +177,24 @@ try {
   const worker = await member(workspace)
   const env = { ...cleanEnv(), ...identity(workspace, worker) }
   for (const actor of [orchestrator, worker]) {
-    for (const topic of ['core', 'dispatch', 'tasks', 'memory', 'workflow', 'member']) {
+    for (const topic of PROTOCOL_GUIDE_TOPICS) {
       const result = await guide(workspace, actor, topic)
       assert.equal(result.project_id, workspace.id)
       assert.equal(result.project_path, workspace.path)
       assert.equal(result.topic, topic)
-      assert.ok(result.guide.length > 100)
+      assert.ok(result.guide.includes(`## Guide: ${topic}\n`))
+      if (topic === 'recall') {
+        assert.ok(result.guide.includes('team recall "<query>"'))
+        const legacy = await guide(workspace, actor, 'memory')
+        assert.equal(legacy.guide, result.guide)
+      }
     }
   }
-  pass('all six guide topics authenticate both real Orchestrator and member identities')
+  pass('all public guide topics authenticate both roles and the memory alias matches recall')
+  const recall = await cli(workspace.path, env, ['guide', 'recall'])
+  assert.ok(recall.includes('team recall "<query>"'))
+  assert.equal(await cli(workspace.path, env, ['guide', 'memory']), recall)
+  pass('the live CLI serves the same recall guide under both names')
 
   const nested = join(workspace.path, 'nested')
   await mkdir(nested)
