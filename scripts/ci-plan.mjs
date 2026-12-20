@@ -9,7 +9,9 @@ const flags = [
   '--exclude=tests/integration/package-tarball.test.ts',
 ]
 // These scripts are invoked as subprocesses, so import-graph selection cannot find their tests.
+const replyProbe = 'tests/cli/team-event-guidance.test.ts'
 const scriptTests = {
+  'scripts/check-collaboration-event-guidance.ts': [replyProbe],
   'scripts/ci-plan.mjs': ['tests/unit/ci-plan.test.ts'],
   'scripts/run-tests.mjs': [
     'tests/unit/ci-plan.test.ts',
@@ -79,6 +81,13 @@ export function createPlan({ files, forced = false, exists, oldPackageInput, new
   // Shared dispatch operations and authorization remain full-suite boundaries above.
   if (relevant.some((file) => /^src\/server\/(team-|routes-team)/u.test(file))) {
     inputs.push('tests/server/team-send-contract.test.ts', 'tests/server/team-api-authz.test.ts')
+  }
+  if (
+    relevant.some(
+      (file) => file === 'tests/helpers/inbox.ts' || /^src\/server\/routes-team/u.test(file)
+    )
+  ) {
+    inputs.push(replyProbe)
   }
   if (inputs.some((file) => file.startsWith('src/'))) {
     // CLI subprocess imports are invisible to Vitest's dependency graph.

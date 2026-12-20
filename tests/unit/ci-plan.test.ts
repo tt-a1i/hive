@@ -285,6 +285,20 @@ test.each([
   })
 })
 
+test('the live reply probe runs on script-only and team route changes', () => {
+  const testFile = 'tests/cli/team-event-guidance.test.ts'
+  expect(
+    planChangeOnDisk({ 'scripts/check-collaboration-event-guidance.ts': 'export {}' })
+  ).toMatchObject({
+    full: false,
+    tests: true,
+    inputs: [testFile],
+  })
+  for (const file of ['src/server/routes-team-messages.ts', 'tests/helpers/inbox.ts']) {
+    expect(planChange({ [file]: 'export {}' }).inputs).toContain(testFile)
+  }
+})
+
 test('test runner changes select planner and execution-policy regressions', () => {
   expect(planChange({ 'scripts/run-tests.mjs': 'export {}' })).toMatchObject({
     full: false,
