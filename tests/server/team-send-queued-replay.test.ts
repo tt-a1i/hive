@@ -1,59 +1,17 @@
-import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { runHiveCommand } from '../../src/cli/hive.js'
 import type { TeamListItemPayload } from '../../src/shared/types.js'
 import { removeTestPath } from '../helpers/fs-cleanup.js'
-import { expandInboxReferences, inboxReaderCommonJsSource } from '../helpers/inbox.js'
+import { writeSlowHermesCli } from '../helpers/hermes-cli.js'
+import { expandInboxReferences } from '../helpers/inbox.js'
 import { getUiCookie } from '../helpers/ui-session.js'
 import { prependPassiveWorkflowCliPath } from '../helpers/workflow-fake-cli.js'
 
 const tempDirs: string[] = []
 const originalPath = process.env.PATH
-
-const writeSlowHermesCli = (binDir: string, promptDelayMs = 350) => {
-  mkdirSync(binDir, { recursive: true })
-  const scriptPath = join(binDir, 'fake-hermes.js')
-  writeFileSync(
-    scriptPath,
-    [
-      inboxReaderCommonJsSource,
-      "process.stdin.setEncoding('utf8')",
-      'if (process.stdin.isTTY && process.stdin.setRawMode) process.stdin.setRawMode(true)',
-      "const PASTE_END = '\\u001b[201~'",
-      "let buffer = ''",
-      'let pasted = false',
-      "process.stdout.write('Hermes booting before prompt readiness\\n')",
-      `setTimeout(() => process.stdout.write('Welcome to Hermes Agent! Type your message or /help for commands.\\n❯ '), ${promptDelayMs})`,
-      "process.stdin.on('data', (chunk) => {",
-      '  buffer += chunk',
-      '  buffer = expandReceivedInbox(buffer)',
-      "  process.stdout.write('IN:' + chunk)",
-      '  const pasteEnd = buffer.indexOf(PASTE_END)',
-      "  if (!pasted && (pasteEnd >= 0 || (process.platform === 'win32' && buffer.includes('</hive-message>')))) {",
-      '    pasted = true',
-      '    const kind = buffer.match(/<hive-message kind="([^"]+)"/)?.[1] || \'unknown\'',
-      '    const dispatch = buffer.match(/dispatch_id: ([^\\s|<]+)/)?.[1]',
-      "    process.stdout.write('\\nKIND:' + kind + (dispatch ? ':' + dispatch : '') + '\\n❯ ')",
-      '  }',
-      '  const submitInput = pasteEnd >= 0 ? buffer.slice(pasteEnd + PASTE_END.length) : chunk',
-      '  if (pasted && /^[\\r\\n]+$/.test(submitInput)) {',
-      "    process.stdout.write('\\nSUBMITTED\\n❯ ')",
-      "    buffer = ''",
-      '    pasted = false',
-      '  }',
-      '})',
-      'process.stdin.resume()',
-      'setInterval(() => {}, 1 << 30)',
-    ].join('\n')
-  )
-  const unixCli = join(binDir, 'hermes')
-  writeFileSync(unixCli, `#!/usr/bin/env sh\nexec "${process.execPath}" "${scriptPath}" "$@"\n`)
-  chmodSync(unixCli, 0o755)
-  const winCli = join(binDir, 'hermes.cmd')
-  writeFileSync(winCli, `@echo off\r\n"${process.execPath}" "${scriptPath}" %*\r\n`)
-}
 
 const waitFor = async (assertion: () => void | Promise<void>, timeoutMs = 5000) => {
   const deadline = Date.now() + timeoutMs
