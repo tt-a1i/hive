@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { expect, test } from 'vitest'
 import { buildOrchestratorStatusPayload } from '../../src/server/agent-stdin-dispatcher.js'
 import Database from '../../src/server/sqlite.js'
+import { WORKFLOW_ENABLED_KEY } from '../../src/server/workflow-feature.js'
 import { removeTestPath } from '../helpers/fs-cleanup.js'
 import { expandInboxReferences } from '../helpers/inbox.js'
 import { startTestServer } from '../helpers/test-server.js'
@@ -153,6 +154,8 @@ test('long tasks use private inbox files and concurrent reports share one durabl
         )
         .toBe(Buffer.byteLength(reference?.[0] as string))
     }
+    // An ordinary report remains a report when workflows are enabled.
+    server.store.settings.setAppState(WORKFLOW_ENABLED_KEY, 'true')
     const reports = await Promise.all(
       workers.map((worker, index) =>
         post('report', worker.id, {
@@ -174,6 +177,8 @@ test('long tasks use private inbox files and concurrent reports share one durabl
       .toBe(3)
     const raw = readFileSync(orchPath, 'utf8')
     const expanded = expandInboxReferences(raw)
+    expect(expanded.match(/team guide core/g)).toHaveLength(3)
+    expect(expanded).not.toContain('team workflow')
     for (let index = 0; index < 3; index++)
       expect(expanded.match(new RegExp(`REPORT_${index}`, 'g'))).toHaveLength(1)
     const recorded = server.store

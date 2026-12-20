@@ -58,7 +58,6 @@ const promptSink = () => {
     _workerId,
     dispatchId,
     _sender,
-    _description,
     text,
     seen,
     options
@@ -123,8 +122,6 @@ describe('team atomicity', () => {
       ...operationDependencies(),
       agentRuntime: {
         writeSendPrompt,
-        writeReportPrompt: vi.fn(),
-        writeUserInputPrompt: vi.fn(),
       } as never,
       createDispatch,
       deleteDispatch,
@@ -195,9 +192,7 @@ describe('team atomicity', () => {
           recordsAtStartup = ledger.listOpenWorkspaceDispatches(workspace.id)
           throw startupError
         },
-        writeReportPrompt: vi.fn(),
         writeSendPrompt: vi.fn(),
-        writeUserInputPrompt: vi.fn(),
       } as never,
       createDispatch: ledger.createDispatch,
       deleteDispatch: ledger.deleteDispatch,
@@ -259,9 +254,7 @@ describe('team atomicity', () => {
           store.deleteWorker(workspace.id, worker.id)
           return { status: 'running' }
         }),
-        writeReportPrompt: vi.fn(),
         writeSendPrompt,
-        writeUserInputPrompt: vi.fn(),
       } as never,
       createDispatch: ledger.createDispatch,
       deleteDispatch: ledger.deleteDispatch,
@@ -339,9 +332,7 @@ describe('team atomicity', () => {
           startedAt: Date.now(),
           status: 'starting',
         })),
-        writeReportPrompt: vi.fn(),
         writeSendPrompt,
-        writeUserInputPrompt: vi.fn(),
       } as never,
       createDispatch: vi.fn(() => dispatch),
       deleteDispatch: vi.fn(),
@@ -441,9 +432,7 @@ describe('team atomicity', () => {
           status: 'starting',
         })),
         startAgent: vi.fn(),
-        writeReportPrompt: vi.fn(),
         writeSendPrompt,
-        writeUserInputPrompt: vi.fn(),
       } as never,
       createDispatch: vi.fn(() => current),
       deleteDispatch: vi.fn(),
@@ -523,9 +512,7 @@ describe('team atomicity', () => {
           status: 'running',
         })),
         startAgent: vi.fn(),
-        writeReportPrompt: vi.fn(),
         writeSendPrompt,
-        writeUserInputPrompt: vi.fn(),
       } as never,
       createDispatch: vi.fn(() => dispatch),
       deleteDispatch: vi.fn(),
@@ -597,9 +584,7 @@ describe('team atomicity', () => {
           status: 'starting',
         })),
         startAgent: vi.fn(),
-        writeReportPrompt: vi.fn(),
         writeSendPrompt,
-        writeUserInputPrompt: vi.fn(),
       } as never,
       createDispatch: vi.fn(() => dispatch),
       deleteDispatch: vi.fn(),
@@ -680,10 +665,8 @@ describe('team atomicity', () => {
       ...operationDependencies(),
       agentRuntime: {
         getActiveRunByAgentId: vi.fn(() => ({ status: 'running' })),
-        writeReportPrompt: vi.fn(),
         writeSendPrompt,
         deliverSystemMessageToAgent,
-        writeUserInputPrompt: vi.fn(),
       } as never,
       createDispatch: vi.fn(() => dispatch),
       deleteDispatch,
@@ -767,7 +750,6 @@ describe('team atomicity', () => {
       agentRuntime: {
         writeStatusPrompt,
         writeSendPrompt: vi.fn(),
-        writeUserInputPrompt: vi.fn(),
       } as never,
       createDispatch: vi.fn(),
       deleteDispatch: vi.fn(),
@@ -825,7 +807,6 @@ describe('team atomicity', () => {
       agentRuntime: {
         writeStatusPrompt,
         writeSendPrompt: vi.fn(),
-        writeUserInputPrompt: vi.fn(),
       } as never,
       createDispatch: vi.fn(),
       deleteDispatch: vi.fn(),
@@ -885,7 +866,6 @@ describe('team atomicity', () => {
       agentRuntime: {
         writeStatusPrompt,
         writeSendPrompt: vi.fn(),
-        writeUserInputPrompt: vi.fn(),
       } as never,
       createDispatch: vi.fn(),
       deleteDispatch: vi.fn(),

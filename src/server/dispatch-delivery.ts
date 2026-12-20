@@ -23,7 +23,6 @@ export const createDispatchDelivery = (ports: DeliveryPorts) => {
     run: LiveAgentRun | undefined,
     dispatch: DispatchRecord,
     senderName: string,
-    workerDescription: string,
     onFailure: (error: unknown) => void
   ) => {
     const { id, workspaceId, toAgentId } = dispatch
@@ -41,7 +40,6 @@ export const createDispatchDelivery = (ports: DeliveryPorts) => {
         toAgentId,
         id,
         senderName,
-        workerDescription,
         dispatch.text,
         ports.requiredSeenSeq?.(id, toAgentId) ?? 0,
         {

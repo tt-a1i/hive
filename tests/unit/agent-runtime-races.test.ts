@@ -3,6 +3,7 @@ import '../helpers/mock-node-pty.ts'
 import { describe, expect, test, vi } from 'vitest'
 
 import { createAgentRuntime } from '../../src/server/agent-runtime.js'
+import { PtyInactiveError } from '../../src/server/http-errors.js'
 import { expandInboxReferences } from '../helpers/inbox.js'
 
 const outputBus = {
@@ -188,10 +189,9 @@ describe('agent runtime races (unit)', () => {
         'agent-1',
         'dispatch-1',
         'Orchestrator',
-        'Coder role',
         'Implement login\nPreserve full context in inbox when EPIPE occurs.'
       )
-    ).toThrow(/EPIPE/)
+    ).toThrow(PtyInactiveError)
 
     expect(writes).toHaveLength(1)
     const wakeup = String(writes[0])

@@ -4,14 +4,13 @@ import type { AgentManager } from './agent-manager.js'
 import type { AgentLaunchConfigInput } from './agent-run-store.js'
 import type { LiveAgentRun } from './agent-runtime-types.js'
 import { formatRequiredSeenSeqAdvice } from './dispatch-message-payload.js'
-import { FEATURE_FLAGS_ALL_OFF, type FeatureFlags } from './feature-flags.js'
 import {
   escapeHiveEnvelopeAttribute,
   escapeHiveEnvelopeText,
   fitsInlineMessage,
   isSingleLine,
 } from './hive-envelope.js'
-import { buildOrchestratorReminderTail, buildWorkerReminderTail } from './hive-team-guidance.js'
+import { buildWorkerReminderTail, ORCHESTRATOR_REMINDER_TAIL } from './hive-team-guidance.js'
 import { PtyInactiveError } from './http-errors.js'
 import type { LiveRunRegistry } from './live-run-registry.js'
 import { createImmediateInteractiveInputWriter } from './post-start-input-writer.js'
@@ -23,15 +22,12 @@ interface AgentStdinDispatcherInput {
   registry: LiveRunRegistry
   syncRun: (run: LiveAgentRun) => LiveAgentRun
   inbox?: AgentInbox
-  /** Live flags retained for payload API compatibility. Optional; omitted → all off. */
-  getFlags?: () => FeatureFlags
 }
 
 export const buildOrchestratorReportPayload = (
   workerName: string,
   text: string,
   artifacts: string[],
-  flags: FeatureFlags = FEATURE_FLAGS_ALL_OFF,
   dispatchId?: string
 ): string => {
   const workerAttr = escapeHiveEnvelopeAttribute(workerName)
@@ -58,15 +54,14 @@ export const buildOrchestratorReportPayload = (
     escapedText,
   ]
   for (const artifact of artifacts) lines.push(`artifact: ${escapeHiveEnvelopeText(artifact)}`)
-  lines.push('</hive-message>', '', buildOrchestratorReminderTail(flags), '')
+  lines.push('</hive-message>', '', ORCHESTRATOR_REMINDER_TAIL, '')
   return lines.join('\n')
 }
 
 export const buildOrchestratorStatusPayload = (
   workerName: string,
   text: string,
-  artifacts: string[],
-  flags: FeatureFlags = FEATURE_FLAGS_ALL_OFF
+  artifacts: string[]
 ): string => {
   const workerAttr = escapeHiveEnvelopeAttribute(workerName)
   const escapedText = escapeHiveEnvelopeText(text)
@@ -76,18 +71,12 @@ export const buildOrchestratorStatusPayload = (
   }
   const lines: string[] = [`<hive-message kind="status" from="@${workerAttr}">`, escapedText]
   for (const artifact of artifacts) lines.push(`artifact: ${escapeHiveEnvelopeText(artifact)}`)
-  lines.push('</hive-message>', '', buildOrchestratorReminderTail(flags), '')
+  lines.push('</hive-message>', '', ORCHESTRATOR_REMINDER_TAIL, '')
   return lines.join('\n')
 }
 
-export const buildOrchestratorUserInputPayload = (
-  text: string,
-  _flags: FeatureFlags = FEATURE_FLAGS_ALL_OFF
-): string => text
-
 export const buildWorkerDispatchPayload = (
   fromAgentName: string,
-  _workerDescription: string,
   dispatchId: string,
   text: string,
   requiredSeenSeq = 0
@@ -149,7 +138,7 @@ export const utf8ByteLength = (text: string): number => Buffer.byteLength(text, 
 
 /** A dispatch write plus the UTF-8 size of the envelope that went into the
  *  PTY — the collaboration-cost metric (#75) records both. */
-export interface SendPromptWrite {
+interface SendPromptWrite {
   payloadBytes: number
   /** False means ownership was lost before writing; no delivery may be recorded. */
   write: Promise<boolean>
@@ -162,9 +151,7 @@ export const createAgentStdinDispatcher = ({
   registry,
   syncRun,
   inbox = createAgentInbox(),
-  getFlags,
 }: AgentStdinDispatcherInput) => {
-  const flags = () => getFlags?.() ?? FEATURE_FLAGS_ALL_OFF
   // Per-agent serial queue. Two writers to the SAME agent (UI + orchestrator,
   // or orchestrator + workflow runner) must not interleave their
   // bracketed-paste/submit sequences, or the CLI receives a corrupted payload.
@@ -343,7 +330,7 @@ export const createAgentStdinDispatcher = ({
       artifacts: string[],
       input: { requireActiveRun?: boolean } = {}
     ): Promise<void> {
-      const payload = buildOrchestratorStatusPayload(workerName, text, artifacts, flags())
+      const payload = buildOrchestratorStatusPayload(workerName, text, artifacts)
       return writeToActiveAgentRun(workspaceId, `${workspaceId}:orchestrator`, payload, {
         ...input,
         metadata: { kind: 'status' },
@@ -354,7 +341,6 @@ export const createAgentStdinDispatcher = ({
       workerId: string,
       dispatchId: string,
       fromAgentName: string,
-      workerDescription: string,
       text: string,
       requiredSeenSeq = 0,
       input: { beforeWrite?: (run: LiveAgentRun) => boolean } = {}
@@ -362,13 +348,7 @@ export const createAgentStdinDispatcher = ({
       if (!resolveActiveRun(workspaceId, workerId)) {
         throw new PtyInactiveError(`No active run for agent: ${workerId}`)
       }
-      const body = buildWorkerDispatchPayload(
-        fromAgentName,
-        workerDescription,
-        dispatchId,
-        text,
-        requiredSeenSeq
-      )
+      const body = buildWorkerDispatchPayload(fromAgentName, dispatchId, text, requiredSeenSeq)
       let payloadBytes = 0
       const payload = () => {
         const prepared = inbox.prepare(workspaceId, body, {
@@ -409,27 +389,15 @@ export const createAgentStdinDispatcher = ({
         { ...input, metadata: { kind: 'cancel', dispatchIds: [dispatchId] } }
       )
     },
-    writeUserInputPrompt(workspaceId: string, text: string) {
-      swallowQueuedFailure(
-        writeToActiveAgentRun(
-          workspaceId,
-          `${workspaceId}:orchestrator`,
-          buildOrchestratorUserInputPayload(text, flags()),
-          { raw: true }
-        )
-      )
-    },
     deliverUserInputToOrchestrator(
       workspaceId: string,
       text: string,
       input: { requireActiveRun?: boolean } = {}
     ): Promise<void> {
-      return writeToActiveAgentRun(
-        workspaceId,
-        `${workspaceId}:orchestrator`,
-        buildOrchestratorUserInputPayload(text, flags()),
-        { ...input, raw: true }
-      )
+      return writeToActiveAgentRun(workspaceId, `${workspaceId}:orchestrator`, text, {
+        ...input,
+        raw: true,
+      })
     },
     /** Generic: deliver an opaque text block to a specific agent's PTY.
      *  Used by the workflow runner to notify the triggering orchestrator
@@ -454,3 +422,5 @@ export const createAgentStdinDispatcher = ({
     },
   }
 }
+
+export type AgentStdinDispatcher = ReturnType<typeof createAgentStdinDispatcher>

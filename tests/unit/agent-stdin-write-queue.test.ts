@@ -50,11 +50,27 @@ describe('per-agent stdin write queue', () => {
     vi.useRealTimers()
   })
 
+  test.each([
+    'please draft the migration',
+    'line one\nline two & <literal>',
+  ])('delivers the user text verbatim to the orchestrator and submits it once (%j)', async (text) => {
+    const { dispatcher, runs, writes } = makeHarness(process.execPath)
+    runs.push({
+      agentId: 'ws:orchestrator',
+      runId: 'r1',
+      startedAt: 1,
+      status: 'running',
+      output: '',
+    })
+    await dispatcher.deliverUserInputToOrchestrator('ws', text, { requireActiveRun: true })
+    expect(writes).toEqual([{ runId: 'r1', text: `${text}\r` }])
+  })
+
   test('uncontended write to an agent with no active run throws synchronously (send contract)', () => {
     const { dispatcher } = makeHarness(process.execPath) // no runs registered
-    expect(() =>
-      dispatcher.writeSendPrompt('ws', 'ws:w1', 'd1', 'Orchestrator', 'Coder role', 'do it')
-    ).toThrow(PtyInactiveError)
+    expect(() => dispatcher.writeSendPrompt('ws', 'ws:w1', 'd1', 'Orchestrator', 'do it')).toThrow(
+      PtyInactiveError
+    )
   })
 
   test('two writes to the same agent do not interleave: the first submit precedes the second paste', async () => {
@@ -68,11 +84,12 @@ describe('per-agent stdin write queue', () => {
       output: 'ready\n❯ ',
     })
 
-    dispatcher.writeUserInputPrompt('ws', 'PAYLOAD_FIRST')
-    dispatcher.writeUserInputPrompt('ws', 'PAYLOAD_SECOND')
+    const first = dispatcher.deliverUserInputToOrchestrator('ws', 'PAYLOAD_FIRST')
+    const second = dispatcher.deliverUserInputToOrchestrator('ws', 'PAYLOAD_SECOND')
 
     // Let both the paste→submit setTimeouts and the queue-draining microtasks run.
-    await vi.advanceTimersByTimeAsync(2000)
+    await vi.runAllTimersAsync()
+    await Promise.all([first, second])
 
     const texts = writes.map((w) => expandInboxReferences(w.text))
     const firstPaste = texts.findIndex(
@@ -103,18 +120,9 @@ describe('per-agent stdin write queue', () => {
     }
     runs.push(run)
     const first = dispatcher.writeCancelPrompt('ws', 'ws:w2', 'previous', 'done')
-    const next = dispatcher.writeSendPrompt(
-      'ws',
-      'ws:w2',
-      'd2',
-      'Orchestrator',
-      'Coder',
-      'follow-up',
-      0,
-      {
-        beforeWrite: (target) => target?.runId === 'replacement',
-      }
-    )
+    const next = dispatcher.writeSendPrompt('ws', 'ws:w2', 'd2', 'Orchestrator', 'follow-up', 0, {
+      beforeWrite: (target) => target?.runId === 'replacement',
+    })
     runs.push({ ...run, runId: 'replacement', startedAt: 2 })
     await vi.advanceTimersByTimeAsync(3000)
     await first
@@ -141,13 +149,15 @@ describe('per-agent stdin write queue', () => {
       output: 'ready\n❯ ',
     })
 
-    dispatcher.writeUserInputPrompt('ws', 'ORCH_MSG')
-    dispatcher.writeCancelPrompt('ws', 'ws:w2', 'd9', 'stop now')
+    const user = dispatcher.deliverUserInputToOrchestrator('ws', 'ORCH_MSG')
+    const cancel = dispatcher.writeCancelPrompt('ws', 'ws:w2', 'd9', 'stop now')
 
     // Before any submit timer fires, both agents should already have pasted —
     // neither waits on the other's chain.
     await Promise.resolve()
     expect(writes.some((w) => w.runId === 'r1')).toBe(true)
     expect(writes.some((w) => w.runId === 'r2')).toBe(true)
+    await vi.runAllTimersAsync()
+    await Promise.all([user, cancel])
   })
 })

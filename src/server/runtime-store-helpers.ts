@@ -394,7 +394,6 @@ export const createRuntimeStoreServices = (
     markDispatchDelivered: dispatchLedgerStore.markDelivered,
     recordReportPayloadBytes: dispatchLedgerStore.recordReportPayloadBytes,
     requiredSeenSeq: dispatchMessageStore.requiredSeenSeq,
-    getFlags,
   })
   cleanupOrphanEphemeralWorkers()
   startExistingWorkspaceWatches()
